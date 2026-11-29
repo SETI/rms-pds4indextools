@@ -33,8 +33,10 @@ The package-level logger accessor is:
 .. automodule:: pds4indextools.config
     :member-order: bysource
     :members: IndexConfig, ColumnSpec, NillableEntry, OutputSection,
-        LabelContents, CitationInformation, ModificationDetail,
-        load_config, parse_sort_key
+        LabelContents, CitationInformation, FundingAcknowledgement,
+        ModificationDetail, InternalReference, ExternalReference,
+        SourceProductInternal, SourceProductExternal, load_config,
+        parse_sort_key
     :undoc-members:
     :show-inheritance:
 

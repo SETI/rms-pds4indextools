@@ -750,6 +750,86 @@ def test_missing_columns_exits_1_with_guidance(
     assert 'generate_xpath_list' in caplog.text
 
 
+def test_optional_reference_subfields_omitted_render_cleanly(
+    seeded_cache_overlay: Path, tmp_path: Path
+) -> None:
+    """Optional reference and funding sub-fields left out are omitted from the label."""
+    overlay = tmp_path / 'refs.yaml'
+    overlay.write_text(
+        'label_contents:\n'
+        '  Citation_Information:\n'
+        '    Funding_Acknowledgement:\n'
+        '      funding_source: NASA\n'
+        '  Internal_Reference:\n'
+        '    - lidvid_reference: urn:nasa:pds:a::1.0\n'
+        '      reference_type: ancillary_to_data\n'
+        '  External_Reference:\n'
+        '    - reference_text: A paper.\n'
+        '  Source_Product_Internal:\n'
+        '    - lidvid_reference: urn:nasa:pds:b::1.0\n'
+        '      reference_type: data_to_raw_product\n'
+        '      comment: Raw data.\n'
+        '  Source_Product_External:\n'
+        '    - external_source_product_identifier: X-1\n'
+        '      reference_type: data_to_raw_product\n',
+        encoding='utf-8',
+    )
+    out = tmp_path / 'index.csv'
+    _run('simple_pds_only', (CONFIGS / 'simple.yaml', overlay, seeded_cache_overlay), out)
+    label = out.with_suffix('.lblx').read_text(encoding='utf-8')
+    assert '<funding_source>NASA</funding_source>' in label
+    assert '<lidvid_reference>urn:nasa:pds:a::1.0</lidvid_reference>' in label
+    assert '<reference_text>A paper.</reference_text>' in label
+    assert '<comment>Raw data.</comment>' in label
+    assert '<external_source_product_identifier>X-1</external_source_product_identifier>' in label
+    funding = label[label.index('<Funding_Acknowledgement>') : label.index('</Funding_Ack')]
+    references = label[label.index('<Reference_List>') : label.index('</Reference_List>')]
+    for absent in ('funding_year', 'funding_award', 'funding_acknowledgement_text', 'None'):
+        assert absent not in funding
+    for absent in ('<comment>None', 'curating_facility', '<doi>', '<description>', 'None'):
+        assert absent not in references
+
+
+def test_output_folder_missing_exits_1_without_traceback(
+    seeded_cache_overlay: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An --output-file in a folder that does not exist is a user error (exit 1)."""
+    caplog.set_level(logging.ERROR, logger='pds4indextools')
+    missing = tmp_path / 'no_such_dir'
+    argv = _index_argv(
+        BUNDLES / 'simple_pds_only',
+        '**/*.lblx',
+        configs=(CONFIGS / 'simple.yaml', seeded_cache_overlay),
+        output_file=missing / 'index.csv',
+    )
+    assert main(argv) == 1
+    assert f'output folder does not exist: {missing}' in caplog.text
+    assert 'Traceback' not in caplog.text
+    assert not missing.exists()
+
+
+@pytest.mark.parametrize('kind', ['missing', 'directory'])
+def test_label_template_not_a_file_exits_1(
+    kind: str, seeded_cache_overlay: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A --label-template that is missing or a folder is a user error (exit 1)."""
+    caplog.set_level(logging.ERROR, logger='pds4indextools')
+    template = tmp_path / 'template.xml'
+    if kind == 'directory':
+        template.mkdir()
+    out = tmp_path / 'index.csv'
+    argv = _index_argv(
+        BUNDLES / 'simple_pds_only',
+        '**/*.lblx',
+        configs=(CONFIGS / 'simple.yaml', seeded_cache_overlay),
+        output_file=out,
+        extra=('--label-template', str(template)),
+    )
+    assert main(argv) == 1
+    assert 'label template is not an existing file' in caplog.text
+    assert not out.exists()
+
+
 def test_empty_columns_list_aborts(
     seeded_cache_overlay: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

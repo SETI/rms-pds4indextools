@@ -77,6 +77,7 @@ The base type is returned verbatim with its XSD namespace prefix (e.g.
 spec section 11.3.
 """
 
+import contextlib
 import hashlib
 import os
 import urllib.parse
@@ -395,12 +396,22 @@ class SchemaCache:
         The body is written to ``<cache_path>.tmp.<pid>`` then renamed with
         :func:`os.replace`; on any interruption the temp file is removed so no
         partial or orphaned file remains (critique skill section 6).
+
+        Raises:
+            SchemaCacheError: If the cache directory cannot be created or the
+                file cannot be written.
         """
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = cache_path.with_name(f'{cache_path.name}.tmp.{os.getpid()}')
         try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
             tmp_path.write_bytes(body)
             os.replace(tmp_path, cache_path)
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                tmp_path.unlink(missing_ok=True)
+            raise SchemaCacheError(
+                f'cannot write to XSD cache directory {self.cache_dir}: {exc}'
+            ) from exc
         except BaseException:
             tmp_path.unlink(missing_ok=True)
             raise

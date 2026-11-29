@@ -12,6 +12,7 @@ Implements spec section 4 (R-IDX-*), section 5, section 6, section 17.3
 """
 
 import importlib.resources
+import os
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -95,6 +96,43 @@ def _resolve_bundle_root(bundle_root: Path) -> Path:
     if not resolved.is_dir():
         raise CliError(f'bundle root is not a directory: {resolved}', file_path=resolved)
     return resolved
+
+
+def _require_output_directory(*paths: Path) -> None:
+    """Check that each output path's parent folder exists before any work starts.
+
+    Parameters:
+        paths: The absolute output paths the run will write.
+
+    Raises:
+        CliError: If a parent folder is missing or is not a directory.
+    """
+    for path in paths:
+        if not path.parent.is_dir():
+            raise CliError(f'output folder does not exist: {path.parent}', file_path=path)
+
+
+def _require_label_template(label_template: Path | None) -> None:
+    """Check that a user-supplied ``--label-template`` is a readable file.
+
+    Parameters:
+        label_template: The custom template path, or ``None`` for the
+            packaged default.
+
+    Raises:
+        CliError: If the path is missing, not a regular file, or unreadable.
+    """
+    if label_template is None:
+        return
+    if not label_template.is_file():
+        raise CliError(
+            f'label template is not an existing file: {label_template}',
+            file_path=label_template,
+        )
+    if not os.access(label_template, os.R_OK):
+        raise CliError(
+            f'label template is not readable: {label_template}', file_path=label_template
+        )
 
 
 def _discover_labels(bundle_root: Path, patterns: Sequence[str]) -> list[Path]:
@@ -553,7 +591,8 @@ def run_generate_index_file(args: GenerateIndexFileArgs) -> GenerateIndexFileRes
         The :class:`GenerateIndexFileResult` describing the written outputs.
 
     Raises:
-        CliError: On an invalid bundle root, pattern, or empty discovery.
+        CliError: On an invalid bundle root, pattern, or empty discovery, a
+            missing output folder, or an unreadable label template.
         ConfigError: On an invalid config chain or a config with no columns.
         Pds4IndexError: On a scraping, schema, or output failure.
         FailSlowAggregateError: When fail-slow accumulated errors (R-API-004).
@@ -575,6 +614,8 @@ def run_generate_index_file(args: GenerateIndexFileArgs) -> GenerateIndexFileRes
     columns = config.columns
     resolver = SchemaTypeResolver(SchemaCache(cache_dir=config.xsd_cache_dir))
     csv_path, label_path, warnings = _resolve_output_paths(args.output_file)
+    _require_output_directory(csv_path, label_path)
+    _require_label_template(args.label_template)
     _emit_warnings(warnings)
     results = _scrape_all(
         bundle_root, labels, config=config, resolver=resolver, fail_slow=args.fail_slow
@@ -652,7 +693,8 @@ def run_generate_xpath_list(args: GenerateXpathListArgs) -> GenerateXpathListRes
         The :class:`GenerateXpathListResult` describing the written YAML.
 
     Raises:
-        CliError: On an invalid bundle root, pattern, or empty discovery.
+        CliError: On an invalid bundle root, pattern, or empty discovery, or
+            a missing output folder.
         ConfigError: On an invalid config chain.
         Pds4IndexError: On a scraping or schema failure.
         FailSlowAggregateError: When fail-slow accumulated errors (R-API-004).
@@ -668,6 +710,7 @@ def run_generate_xpath_list(args: GenerateXpathListArgs) -> GenerateXpathListRes
     config = _load_validated_config(args.config_files)
     resolver = SchemaTypeResolver(SchemaCache(cache_dir=config.xsd_cache_dir))
     output_path, warnings = _resolve_xpath_list_output_path(args.output_file)
+    _require_output_directory(output_path)
     _emit_warnings(warnings)
     results = _scrape_all(
         bundle_root, labels, config=config, resolver=resolver, fail_slow=args.fail_slow

@@ -277,6 +277,90 @@ def test_absolute_path_in_xsd_cache_dir_accepted(
     assert config.xsd_cache_dir == Path(abspath)
 
 
+def test_xsd_cache_dir_that_is_a_file_rejected(tmp_path: Path) -> None:
+    """An ``xsd_cache_dir`` naming an existing file is a config error, not a crash."""
+    a_file = tmp_path / 'not_a_dir'
+    a_file.write_text('', encoding='utf-8')
+    content = _VALID_LABEL_CONTENTS + f'xsd_cache_dir: {a_file}\n'
+    path = _write_config(tmp_path, 'file_cache.yaml', content)
+    with pytest.raises(ConfigError, match='exists but is not a directory'):
+        load_config([path])
+
+
+# --- Reference and funding sub-fields ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('block', 'expected'),
+    [
+        (
+            '  Internal_Reference:\n    - reference_type: ancillary_to_data\n',
+            'exactly one of lid_reference or lidvid_reference',
+        ),
+        (
+            '  Internal_Reference:\n'
+            '    - lid_reference: urn:nasa:pds:a\n'
+            '      lidvid_reference: urn:nasa:pds:a::1.0\n'
+            '      reference_type: ancillary_to_data\n',
+            'exactly one of lid_reference or lidvid_reference',
+        ),
+        (
+            '  Internal_Reference:\n    - lid_reference: urn:nasa:pds:a\n',
+            'Internal_Reference.0.reference_type: Field required',
+        ),
+        (
+            '  External_Reference:\n    - doi: 10.1/x\n',
+            'External_Reference.0.reference_text: Field required',
+        ),
+        (
+            '  Source_Product_Internal:\n    - reference_type: data_to_raw_product\n',
+            'Source_Product_Internal.0.lidvid_reference: Field required',
+        ),
+        (
+            '  Source_Product_External:\n    - doi: 10.1/x\n',
+            'Source_Product_External.0.external_source_product_identifier: Field required',
+        ),
+        (
+            '  Citation_Information:\n    Funding_Acknowledgement:\n      funding_year: 2020\n',
+            'Funding_Acknowledgement.funding_source: Field required',
+        ),
+    ],
+)
+def test_reference_entry_missing_required_key_rejected(
+    block: str, expected: str, tmp_path: Path
+) -> None:
+    """A reference or funding entry lacking a schema-required key is a ConfigError."""
+    path = _write_config(tmp_path, 'refs.yaml', _VALID_LABEL_CONTENTS + block)
+    with pytest.raises(ConfigError) as exc_info:
+        load_config([path])
+    assert expected in str(exc_info.value)
+
+
+def test_reference_entries_with_only_required_keys_accepted(tmp_path: Path) -> None:
+    """Optional reference and funding sub-fields may all be left out."""
+    block = (
+        '  Citation_Information:\n'
+        '    Funding_Acknowledgement:\n'
+        '      funding_source: NASA\n'
+        '  Internal_Reference:\n'
+        '    - lid_reference: urn:nasa:pds:a\n'
+        '      reference_type: ancillary_to_data\n'
+        '  External_Reference:\n'
+        '    - reference_text: A paper.\n'
+        '  Source_Product_Internal:\n'
+        '    - lidvid_reference: urn:nasa:pds:a::1.0\n'
+        '      reference_type: data_to_raw_product\n'
+        '  Source_Product_External:\n'
+        '    - external_source_product_identifier: X\n'
+        '      reference_type: data_to_raw_product\n'
+    )
+    path = _write_config(tmp_path, 'refs.yaml', _VALID_LABEL_CONTENTS + block)
+    config = load_config([path])
+    internal = config.label_contents.Internal_Reference
+    assert internal is not None
+    assert internal[0].comment is None
+
+
 # --- Merge / overlay semantics (inline three-YAML tests) ------------------
 
 

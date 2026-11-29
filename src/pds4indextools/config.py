@@ -48,11 +48,16 @@ __all__ = [
     'AbsolutePath',
     'CitationInformation',
     'ColumnSpec',
+    'ExternalReference',
+    'FundingAcknowledgement',
     'IndexConfig',
+    'InternalReference',
     'LabelContents',
     'ModificationDetail',
     'NillableEntry',
     'OutputSection',
+    'SourceProductExternal',
+    'SourceProductInternal',
     'load_config',
     'parse_sort_key',
 ]
@@ -111,6 +116,26 @@ def _require_absolute(path: Path) -> Path:
 
 
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute)]
+
+
+def _require_directory_if_exists(path: Path) -> Path:
+    """Return ``path`` unless it exists and is not a directory.
+
+    Parameters:
+        path: The filesystem path to check.
+
+    Returns:
+        The same :class:`~pathlib.Path` when it is absent or a directory.
+
+    Raises:
+        ValueError: If ``path`` exists but is not a directory.
+    """
+    if path.exists() and not path.is_dir():
+        raise ValueError(f'path exists but is not a directory: {path}')
+    return path
+
+
+_CacheDirPath = Annotated[AbsolutePath, AfterValidator(_require_directory_if_exists)]
 
 
 def parse_sort_key(spec: str) -> tuple[str, bool]:
@@ -246,6 +271,131 @@ class OutputSection(BaseModel):
         return self
 
 
+class FundingAcknowledgement(BaseModel):
+    """A funding acknowledgement inside ``Citation_Information``.
+
+    Only ``funding_source`` is required, matching the PDS4 schema; the
+    template omits any optional element that is not supplied. Unknown keys
+    are accepted and passed through (``extra='allow'``).
+
+    Parameters:
+        funding_source: The funding agency or organization.
+        funding_year: Optional year of the award.
+        funding_award: Optional award identifier.
+        funding_acknowledgement_text: Optional acknowledgement text.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    funding_source: str
+    funding_year: int | str | None = None
+    funding_award: str | None = None
+    funding_acknowledgement_text: str | None = None
+
+
+class InternalReference(BaseModel):
+    """One ``Internal_Reference`` entry for the generated label's Reference_List.
+
+    Exactly one of ``lid_reference`` and ``lidvid_reference`` is required, as
+    is ``reference_type``; ``comment`` is optional. Unknown keys are accepted
+    and passed through (``extra='allow'``).
+
+    Parameters:
+        lid_reference: The referenced product's LID.
+        lidvid_reference: The referenced product's LIDVID.
+        reference_type: The PDS4 reference type.
+        comment: Optional comment.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    lid_reference: str | None = None
+    lidvid_reference: str | None = None
+    reference_type: str
+    comment: str | None = None
+
+    @model_validator(mode='after')
+    def _require_one_reference(self) -> 'InternalReference':
+        """Require exactly one of ``lid_reference`` and ``lidvid_reference``."""
+        if (self.lid_reference is None) == (self.lidvid_reference is None):
+            raise ValueError('give exactly one of lid_reference or lidvid_reference')
+        return self
+
+
+class ExternalReference(BaseModel):
+    """One ``External_Reference`` entry for the generated label's Reference_List.
+
+    ``reference_text`` is required; ``doi`` and ``description`` are optional.
+    Unknown keys are accepted and passed through (``extra='allow'``).
+
+    Parameters:
+        doi: Optional digital object identifier.
+        reference_text: The full reference citation.
+        description: Optional description.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    doi: str | None = None
+    reference_text: str
+    description: str | None = None
+
+
+class SourceProductInternal(BaseModel):
+    """One ``Source_Product_Internal`` entry for the generated label.
+
+    ``lidvid_reference`` and ``reference_type`` are required; ``comment`` is
+    optional. Unknown keys are accepted and passed through
+    (``extra='allow'``).
+
+    Parameters:
+        lidvid_reference: The source product's LIDVID.
+        reference_type: The PDS4 reference type.
+        comment: Optional comment.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    lidvid_reference: str
+    reference_type: str
+    comment: str | None = None
+
+
+class SourceProductExternal(BaseModel):
+    """One ``Source_Product_External`` entry for the generated label.
+
+    ``external_source_product_identifier`` and ``reference_type`` are
+    required; ``doi``, ``curating_facility``, and ``description`` are
+    optional. Unknown keys are accepted and passed through
+    (``extra='allow'``).
+
+    Parameters:
+        external_source_product_identifier: The source product's identifier.
+        reference_type: The PDS4 reference type.
+        doi: Optional digital object identifier.
+        curating_facility: Optional curating facility.
+        description: Optional description.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    external_source_product_identifier: str
+    reference_type: str
+    doi: str | None = None
+    curating_facility: str | None = None
+    description: str | None = None
+
+
 class CitationInformation(BaseModel):
     """Optional citation metadata passed through to the label template.
 
@@ -272,7 +422,7 @@ class CitationInformation(BaseModel):
     doi: str | None = None
     keyword: str | list[str] | None = None
     description: str | None = None
-    Funding_Acknowledgement: dict[str, Any] | None = None
+    Funding_Acknowledgement: FundingAcknowledgement | None = None
 
 
 class ModificationDetail(BaseModel):
@@ -335,10 +485,10 @@ class LabelContents(BaseModel):
     title: str | None = None
     Citation_Information: CitationInformation | None = None
     Modification_Detail: list[ModificationDetail] | ModificationDetail | None = None
-    Internal_Reference: list[dict[str, Any]] | None = None
-    External_Reference: list[dict[str, Any]] | None = None
-    Source_Product_Internal: list[dict[str, Any]] | None = None
-    Source_Product_External: list[dict[str, Any]] | None = None
+    Internal_Reference: list[InternalReference] | None = None
+    External_Reference: list[ExternalReference] | None = None
+    Source_Product_Internal: list[SourceProductInternal] | None = None
+    Source_Product_External: list[SourceProductExternal] | None = None
     File_Area_Ancillary: dict[str, Any] | None = None
     File_Area_Metadata: dict[str, Any] | None = None
 
@@ -478,7 +628,7 @@ class IndexConfig(BaseModel):
     label_contents: LabelContents
     output: OutputSection = Field(default_factory=OutputSection)
     columns: list[ColumnSpec] | None = None
-    xsd_cache_dir: AbsolutePath | None = None
+    xsd_cache_dir: _CacheDirPath | None = None
 
     @model_validator(mode='after')
     def _validate_columns(self) -> 'IndexConfig':

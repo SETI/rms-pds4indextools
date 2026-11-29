@@ -155,6 +155,9 @@ the *new index you are making*, not the data labels you are reading. See
    ``publication_year`` (a year), ``doi``, ``keyword`` (one or a list),
    ``description``, and ``Funding_Acknowledgement`` (a block). You may add
    other citation fields too, and they are carried through into the label.
+   A ``Funding_Acknowledgement`` block needs ``funding_source``; its
+   ``funding_year``, ``funding_award``, and ``funding_acknowledgement_text``
+   are optional and are left out of the label when you omit them.
 
    .. code-block:: yaml
 
@@ -178,7 +181,28 @@ the *new index you are making*, not the data labels you are reading. See
             description: First public release of the index.
 
 ``Internal_Reference:``, ``External_Reference:``, ``Source_Product_Internal:``, ``Source_Product_External:`` (optional)
-   Lists of reference entries, carried through into the label.
+   Lists of reference entries, carried through into the label. Each entry
+   needs the keys PDS4 requires, and any optional key you leave out is left
+   out of the label:
+
+   * ``Internal_Reference``: ``reference_type`` and exactly one of
+     ``lid_reference`` or ``lidvid_reference``; ``comment`` is optional.
+   * ``External_Reference``: ``reference_text``; ``doi`` and ``description``
+     are optional.
+   * ``Source_Product_Internal``: ``lidvid_reference`` and ``reference_type``;
+     ``comment`` is optional.
+   * ``Source_Product_External``: ``external_source_product_identifier`` and
+     ``reference_type``; ``doi``, ``curating_facility``, and ``description``
+     are optional.
+
+   An entry missing a required key is rejected before any labels are read.
+
+   .. code-block:: yaml
+
+      label_contents:
+        Internal_Reference:
+          - lid_reference: urn:nasa:pds:moon_images
+            reference_type: ancillary_to_bundle
 
 ``File_Area_Ancillary:``, ``File_Area_Metadata:`` (optional)
    Blocks describing a file area, carried through into the label.

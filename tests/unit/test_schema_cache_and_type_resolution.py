@@ -236,7 +236,7 @@ def test_schemacache_atomic_write_no_partial_file_on_kill(
         raise OSError('interrupted before rename completes')
 
     monkeypatch.setattr(os, 'replace', boom)
-    with pytest.raises(OSError, match='interrupted'):
+    with pytest.raises(SchemaCacheError, match='interrupted'):
         cache.fetch(PDS_URL)
     assert not final.exists()
     assert list(isolated_xsd_cache.glob('*.tmp.*')) == []
@@ -246,6 +246,16 @@ def test_schemacache_atomic_write_no_partial_file_on_kill(
     assert body == _seed_bytes('pds_v1_basic.xsd')
     assert final.is_file()
     assert list(isolated_xsd_cache.glob('*.tmp.*')) == []
+
+
+def test_schemacache_dir_is_a_file_raises_schemacacheerror(tmp_path: Path) -> None:
+    """A cache directory that cannot be created raises SchemaCacheError, not OSError."""
+    responses.add(responses.GET, PDS_URL, body=_seed_bytes('pds_v1_basic.xsd'))
+    not_a_dir = tmp_path / 'cache_file'
+    not_a_dir.write_text('', encoding='utf-8')
+    cache = SchemaCache(not_a_dir)
+    with pytest.raises(SchemaCacheError, match='cannot write to XSD cache directory'):
+        cache.fetch(PDS_URL)
 
 
 def test_schemacache_session_user_agent_set(isolated_xsd_cache: Path) -> None:
