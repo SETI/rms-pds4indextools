@@ -63,8 +63,6 @@ pds4_create_xml_index generate_index_file \
     '**/*.lblx'
 ```
 
-Usage examples:
-
 The command writes `index.csv`:
 
 ```text

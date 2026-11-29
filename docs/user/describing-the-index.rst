@@ -124,8 +124,8 @@ works out and writes automatically, so you never hand-edit the finished label:
 - the current date and a creation timestamp,
 - the number of records and columns in your table,
 - a checksum and the byte sizes of the file,
-- a full description of every column, including its header and where its
-  values came from,
+- a full description of every column, including its header, its data type,
+  and the PDS4 dictionary's definition of the element it reads,
 - and the standard boilerplate a valid PDS4 label requires.
 
 The result is a complete, archive-ready label that matches your table exactly.

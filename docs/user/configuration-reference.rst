@@ -207,11 +207,20 @@ the *new index you are making*, not the data labels you are reading. See
 ``File_Area_Ancillary:``, ``File_Area_Metadata:`` (optional)
    Blocks describing a file area, carried through into the label.
 
-Any other keys you add under ``label_contents:`` are carried straight through
-into the finished label, **except** a set of reserved names that the index tool fills
-in itself, such as the file's own name, its size, its checksum, its record and
-field counts, and its creation date. Using one of those reserved names is
-rejected, so leave those details to the index tool.
+Any other keys you add under ``label_contents:`` are passed to the label
+template, **except** a set of reserved names that the index tool fills in
+itself. These are the names the template uses for the table's measured
+details, and using one of them is rejected:
+
+``index_file_name``, ``Field_Content``, ``fields``, ``records``,
+``object_length_h``, ``object_length_t``, ``maximum_record_length``,
+``Table_Character``, ``Table_Delimited``, ``Product_Ancillary``, and
+``Product_Metadata_Supplemental``.
+
+The file's name, size, checksum, and creation date are also filled in for
+you, but they are worked out from the table file rather than set through
+these names, so a key like ``file_name`` is not rejected; it simply has no
+effect.
 
 ``nillable:``
 -------------

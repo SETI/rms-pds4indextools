@@ -32,10 +32,12 @@ without anything worth flagging. (If it is the very first run on your machine,
 you may notice a short pause while the index tool fetches the PDS4 schemas it needs,
 as described on the :doc:`installing` page. That happens once.)
 
-If you would like to watch it work, add ``-v`` to the command. The index tool then
-prints progress as it generates the label. Add ``-vv`` (or ``-vvv``) for the
-fullest detail. This is purely for your reassurance or curiosity; it
-does not change the result.
+If you would like to see more of what it does, add ``-v`` to the command. The
+index tool then prints a few messages as it writes the label, and a note for
+any column it filled with ``missing``. Add ``-vv`` (or ``-vvv``) to also see
+each label named as it is read, which is the closest thing to a progress
+report on a large bundle. This is purely for your reassurance or curiosity;
+it does not change the result.
 
 The two files it produced
 -------------------------
@@ -93,7 +95,10 @@ tool supplies for you:
 The second part describes the table file itself. It records the file's name, a
 creation timestamp, and a checksum, the number of records, and, one by one, a
 description of every column, giving each column's header, its position, its
-data type, and a note of where its values came from:
+data type, and a description. For a custom column, the description is the
+PDS4 dictionary's definition of the element the column reads (or the column's
+XPath, if no dictionary describes it); for an ``auto:`` column, it is a fixed
+sentence saying what the column holds:
 
 .. code-block:: xml
 
@@ -101,7 +106,8 @@ data type, and a note of where its values came from:
        <name>TITLE</name>
        <field_number>3</field_number>
        <data_type>ASCII_Short_String_Collapsed</data_type>
-       ...
+       <maximum_field_length unit="byte">24</maximum_field_length>
+       <description>The title attribute provides a short, descriptive text string suitable for use as a title or brief description in a display or listing of products.</description>
    </Field_Delimited>
 
 You do not have to produce any of that; the index tool measures your table and writes
