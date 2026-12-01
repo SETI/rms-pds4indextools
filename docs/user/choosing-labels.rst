@@ -136,7 +136,7 @@ you so, naming the patterns it tried and the bundle root it searched:
 
 .. code-block:: text
 
-   no files matched any of the patterns ['**/*.fits'] under .../moon_images
+   ERROR [cli] no files matched any of the patterns ['**/*.fits'] under .../moon_images
 
 Nothing is written; there is simply nothing to index. This is almost always a
 small mix-up rather than a real problem. Check that the extension is right

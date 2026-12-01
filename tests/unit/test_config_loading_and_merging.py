@@ -480,6 +480,28 @@ def test_yaml_parse_error_wrapped_in_configerror(tmp_path: Path) -> None:
     assert 'parse' in str(exc_info.value).lower()
 
 
+@pytest.mark.parametrize(
+    ('content', 'expected'),
+    [
+        (
+            'output:\n\tfixed_width: true\n',
+            "found character '\\t' that cannot start any token (line 2, column 1)",
+        ),
+        ('foo: [1, 2\n', '(line 2, column 1)'),
+    ],
+)
+def test_yaml_parse_error_names_problem_and_line(
+    tmp_path: Path, content: str, expected: str
+) -> None:
+    """The YAML error names the parser's problem and a 1-based line. T-ID: R-CFG-010."""
+    path = _write_config(tmp_path, 'bad.yaml', content)
+    with pytest.raises(ConfigError) as exc_info:
+        load_config([path])
+    message = str(exc_info.value)
+    assert expected in message
+    assert message.count(str(path)) <= 1
+
+
 def test_load_config_nonexistent_file_raises(tmp_path: Path) -> None:
     """A non-existent config path raises with the offending path.
 

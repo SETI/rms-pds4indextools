@@ -111,14 +111,27 @@ for the generated index label. Its two required fields are
 ``title``, ``Citation_Information`` (a
 :class:`~pds4indextools.config.CitationInformation`), and
 ``Modification_Detail`` (one or more
-:class:`~pds4indextools.config.ModificationDetail` entries). Unknown keys are
-passed through to the label template, except the reserved names below.
+:class:`~pds4indextools.config.ModificationDetail` entries). The reference
+lists ``Internal_Reference``, ``External_Reference``,
+``Source_Product_Internal``, and ``Source_Product_External`` hold
+:class:`~pds4indextools.config.InternalReference`,
+:class:`~pds4indextools.config.ExternalReference`,
+:class:`~pds4indextools.config.SourceProductInternal`, and
+:class:`~pds4indextools.config.SourceProductExternal` entries, each of which
+requires the keys the PDS4 schema requires; a ``Citation_Information`` block's
+``Funding_Acknowledgement`` is a
+:class:`~pds4indextools.config.FundingAcknowledgement`. Optional sub-fields
+left out are omitted from the label. Unknown keys are passed through to the
+label template, except the reserved names below.
 
 The ``xsd_cache_dir`` key
 -------------------------
 
 The ``xsd_cache_dir`` key is an optional absolute directory used to cache
-downloaded XSD schemas. A relative path is rejected during validation.
+downloaded XSD schemas. A relative path, or a path that exists but is not a
+directory, is rejected during validation. ``null`` selects the per-user cache
+location from :mod:`platformdirs`. A cache directory that cannot be created or
+written raises :exc:`~pds4indextools.errors.SchemaCacheError`.
 
 Full example
 ------------

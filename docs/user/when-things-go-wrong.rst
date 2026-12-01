@@ -110,7 +110,14 @@ sees there. See :doc:`installing`.
 -------------------------------
 
 *What you see:* a message that the settings file could not be read or is not
-valid, sometimes pointing at a line number.
+valid. When the YAML itself is malformed, the message names the problem and
+where the parser noticed it, for example:
+
+.. code-block:: text
+
+   ERROR [cli] .../moon_index.yaml: failed to parse YAML: found character '\t' that cannot start any token (line 2, column 1)
+
+The slip is usually on that line or just above it.
 
 *What it means:* the YAML in your settings file has a formatting slip. YAML is
 picky about layout, and a few small mistakes account for most rejections:
@@ -153,6 +160,44 @@ at least a ``logical_identifier`` and a ``product_class``:
 See :doc:`describing-the-index` for what each field means and which values
 ``product_class`` accepts.
 
+"It says the output folder does not exist"
+------------------------------------------
+
+*What you see:* the run stops before reading any labels, with a message such
+as ``output folder does not exist: .../results``.
+
+*What it means:* ``--output-file`` names a file inside a folder that is not
+there. The index tool does not create folders for you.
+
+*How to fix it:* create the folder first, or point ``--output-file`` at a
+folder that already exists.
+
+"It says the label template is not an existing file"
+----------------------------------------------------
+
+*What you see:* the run stops before reading any labels, with a message that
+the ``--label-template`` you gave is not an existing file, or is not readable.
+
+*What it means:* the path after ``--label-template`` is misspelled, names a
+folder, or names a file you are not allowed to read.
+
+*How to fix it:* check the path, or leave ``--label-template`` off to use the
+built-in template, which is what most runs need.
+
+"It says it cannot write to the XSD cache directory"
+----------------------------------------------------
+
+*What you see:* a message that the ``xsd_cache_dir`` path exists but is not a
+directory, or that the index tool cannot write to the XSD cache directory.
+
+*What it means:* the ``xsd_cache_dir:`` in your settings names a file rather
+than a folder, or a folder you cannot write to, so the downloaded schemas have
+nowhere to go.
+
+*How to fix it:* point ``xsd_cache_dir:`` at a folder you can write to, or set
+it to ``null`` to use the standard per-user location. See
+:doc:`configuration-reference`.
+
 "It refused to overwrite my file"
 ---------------------------------
 
@@ -168,6 +213,6 @@ you really do want to replace the existing file, add ``--force`` to allow it.
 .. note::
 
    When *building an index*, the default output names behave differently: if
-   ``index.csv`` already exists, the index tool quietly writes ``index_1.csv``
-   instead of refusing, so it never overwrites an earlier index. This is
+   ``index.csv`` already exists, the index tool writes ``index_1.csv`` instead,
+   with a warning saying so, so it never overwrites an earlier index. This is
    covered on the :doc:`running-it` page.

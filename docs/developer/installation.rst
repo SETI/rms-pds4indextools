@@ -77,7 +77,8 @@ track their latest compatible release.
      - Locating the per-user schema cache directory.
    * - tqdm
      - (latest)
-     - Optional progress bars during scraping.
+     - Progress-bar support in the logging helpers; the CLI does not
+       currently display a progress bar.
 
 System dependencies
 -------------------

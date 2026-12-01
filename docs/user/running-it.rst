@@ -103,11 +103,11 @@ sentence saying what the column holds:
 .. code-block:: xml
 
    <Field_Delimited>
-       <name>TITLE</name>
-       <field_number>3</field_number>
+       <name>VERSION</name>
+       <field_number>4</field_number>
        <data_type>ASCII_Short_String_Collapsed</data_type>
-       <maximum_field_length unit="byte">24</maximum_field_length>
-       <description>The title attribute provides a short, descriptive text string suitable for use as a title or brief description in a display or listing of products.</description>
+       <maximum_field_length unit="byte">3</maximum_field_length>
+       <description>The version_id attribute provides the version of the product, expressed in the PDS [m.n] notation.</description>
    </Field_Delimited>
 
 You do not have to produce any of that; the index tool measures your table and writes
@@ -125,7 +125,7 @@ it in place and writes to the next free numbered name, telling you so:
 
 .. code-block:: text
 
-   default output name in use; writing to .../index_1.csv and .../index_1.lblx instead
+   WARNING [cli] default output name in use; writing to .../index_1.csv and .../index_1.lblx instead
 
 Run it a third time and you get ``index_2.csv``, and so on. This safety net
 applies to the default names. If you name the output yourself with
@@ -143,18 +143,21 @@ file and what was wrong, and writes nothing:
 
 .. code-block:: text
 
-   .../data/broken.xml: failed to parse label: Premature end of data ...
+   ERROR [cli] .../data/broken.xml: failed to parse label: Premature end of data ...
 
 Stopping early is helpful when you want to fix problems one at a time. But when
 you would rather see *every* troubled label in one pass, add ``--fail-slow``.
-The index tool then works through all the labels, collects every problem, and reports
-them together at the end:
+The index tool then works through all the labels, noting each problem as a
+warning when it meets it, and at the end reports how many there were and lists
+them all again together:
 
 .. code-block:: text
 
+   WARNING [cli] .../data/broken.xml: failed to parse label: Premature end of data ...
+   WARNING [cli] .../data/no_lid.xml: label must contain exactly one <logical_identifier>; found 0
+   ERROR [cli] 2 errors
    .../data/broken.xml: failed to parse label: Premature end of data ...
    .../data/no_lid.xml: label must contain exactly one <logical_identifier>; found 0
-   2 errors
 
 Either way, if any label failed, no index is written; the index tool never produces a
 half-built index that quietly omits products. Fix the labels it named and run

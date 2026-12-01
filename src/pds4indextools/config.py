@@ -684,6 +684,25 @@ def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]
     return result
 
 
+def _describe_yaml_error(exc: yaml.YAMLError) -> str:
+    """Summarize a PyYAML error as its problem and 1-based position.
+
+    Parameters:
+        exc: The error raised by :func:`yaml.safe_load`.
+
+    Returns:
+        The parser's problem text followed by ``(line N, column M)`` when
+        PyYAML reports a position; otherwise the error's own text on one line.
+    """
+    problem = getattr(exc, 'problem', None)
+    mark = getattr(exc, 'problem_mark', None)
+    if not problem:
+        return ' '.join(str(exc).split())
+    if mark is None:
+        return str(problem)
+    return f'{problem} (line {mark.line + 1}, column {mark.column + 1})'
+
+
 def _load_default_config() -> dict[str, Any]:
     """Load the packaged default configuration mapping (R-CFG-201).
 
@@ -750,7 +769,9 @@ def load_config(paths: Sequence[Path]) -> IndexConfig:
         try:
             loaded = yaml.safe_load(text)
         except yaml.YAMLError as exc:
-            raise ConfigError(f'failed to parse YAML config file: {path}', file_path=path) from exc
+            raise ConfigError(
+                f'failed to parse YAML: {_describe_yaml_error(exc)}', file_path=path
+            ) from exc
         if not isinstance(loaded, dict):
             raise ConfigError(
                 f'config file top level must be a mapping: {path}', file_path=path
