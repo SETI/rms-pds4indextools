@@ -737,7 +737,7 @@ def test_pds4indexerror_subclass_caught_and_mapped_to_exit_code(
     assert main(argv) == expected_exit_code
     error_records = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert any('msg-XYZ' in r.getMessage() for r in error_records)
-    assert any('/tmp/foo:42' in r.getMessage() for r in error_records)
+    assert any(f'{Path("/tmp/foo")}:42' in r.getMessage() for r in error_records)
 
 
 def test_unhandled_exception_returns_3_and_prints_traceback(

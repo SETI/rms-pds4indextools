@@ -14,6 +14,7 @@ network; ``nillable_config`` is a hand-built mapping mirroring the default
 config's ``nillable`` section.
 """
 
+import os
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -595,6 +596,11 @@ def test_filespec_byte_length_parametrized(
     """A filespec over 255 bytes is a hard label error (R-FS-010, T-AUTO-030)."""
     rel = _rel_path_of_length(byte_length)
     label_path = tmp_path / rel
+    if hasattr(os, 'pathconf') and len(os.fsencode(label_path)) >= os.pathconf(
+        tmp_path, 'PC_PATH_MAX'
+    ):
+        # macOS allows only 1024 bytes per path, and its temp directory is long
+        pytest.skip('the label path is longer than this platform allows')
     label_path.parent.mkdir(parents=True, exist_ok=True)
     label_path.write_text(SIMPLE_LABEL, encoding='utf-8')
     if passes:

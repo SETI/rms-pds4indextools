@@ -75,6 +75,11 @@ def _make_plan(
     )
 
 
+# An absolute CSV path on every platform: on Windows a path needs a drive to be
+# absolute, so root it at the current drive rather than at a bare '/'.
+_CSV_PATH = Path(Path.cwd().anchor, 'data', 'holdings', 'index.csv')
+
+
 def _make_inputs(
     columns: list[_Column],
     *,
@@ -84,7 +89,7 @@ def _make_inputs(
     ),
     rows: tuple[dict[str, str], ...] = (),
     line_terminator: bytes = b'\n',
-    csv_path: Path = Path('/data/holdings/index.csv'),
+    csv_path: Path = _CSV_PATH,
     label_contents: LabelContents | None = None,
     header_row_length: int = 0,
     max_record_length: int = 0,
@@ -153,7 +158,7 @@ _FIELD_KEYS = {
 
 def test_build_substitution_dict_includes_index_file_name_absolute() -> None:
     """R-LBL-012: ``index_file_name`` is the absolute path of the CSV."""
-    csv_path = Path('/data/holdings/index.csv')
+    csv_path = _CSV_PATH
     result = build_substitution_dict(**_make_inputs(_ONE_XPATH_COLUMN, csv_path=csv_path))
     assert result['index_file_name'] == str(csv_path)
 
