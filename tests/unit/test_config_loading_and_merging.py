@@ -252,7 +252,7 @@ def test_relative_path_in_xsd_cache_dir_rejected(configs_dir: Path) -> None:
         load_config([config_path])
     message = str(exc_info.value)
     assert 'must be absolute' in message
-    assert 'relative/cache' in message
+    assert str(Path('relative', 'cache')) in message
     # A single-path load attaches the offending config path to the error
     # (validation-error file_path, deviation c).
     assert exc_info.value.file_path == config_path
