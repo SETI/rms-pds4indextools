@@ -58,7 +58,8 @@ commands that read your labels.
 
    .. code-block:: console
 
-      $ pds4_create_xml_index generate_index_file --bundle-root moon_images "**/*.xml"
+      $ pds4_create_xml_index generate_index_file --bundle-root moon_images \
+          --config-file moon_index.yaml "**/*.xml"
 
 ``PATTERN ...`` (one or more, required)
    Come after the options. One or more glob patterns, relative to the bundle
@@ -69,7 +70,8 @@ commands that read your labels.
 
    .. code-block:: console
 
-      $ pds4_create_xml_index generate_index_file --bundle-root moon_images "**/*.xml" "**/*.lblx"
+      $ pds4_create_xml_index generate_index_file --bundle-root moon_images \
+          --config-file moon_index.yaml "**/*.xml" "**/*.lblx"
 
 ``--config-file PATH`` (may be repeated)
    Your settings file. Give it more than once to layer several files in order,
@@ -117,10 +119,13 @@ Watching what it does
 ---------------------
 
 ``-v``, ``-vv``, ``-vvv`` (or ``--verbose``)
-   Increase how much detail the index tool prints as it works. A plain run is quiet;
-   ``-v`` prints progress, and ``-vv`` (or ``-vvv``) prints the fullest detail.
-   This affects only what is shown, never the result. Available on every
-   command.
+   Increase how much detail the index tool prints as it works. A plain run
+   prints only warnings and errors. ``-v`` adds a few messages as the label
+   is written, plus a note for each column that was filled with ``missing``
+   because some labels lack it. ``-vv`` (or ``-vvv``) also names each label
+   as it is read, which is the closest thing to a progress report. There is
+   no progress bar. This affects only what is shown, never the result.
+   Available on every command.
 
    .. code-block:: console
 

@@ -42,9 +42,15 @@ $END_IF
             $IF(Citation_Information['Funding_Acknowledgement'])
             <Funding_Acknowledgement>
                 <funding_source>$Citation_Information['Funding_Acknowledgement']['funding_source']$</funding_source>
+                $IF(Citation_Information['Funding_Acknowledgement'].get('funding_year'))
                 <funding_year>$Citation_Information['Funding_Acknowledgement']['funding_year']$</funding_year>
+                $END_IF
+                $IF(Citation_Information['Funding_Acknowledgement'].get('funding_award'))
                 <funding_award>$Citation_Information['Funding_Acknowledgement']['funding_award']$</funding_award>
+                $END_IF
+                $IF(Citation_Information['Funding_Acknowledgement'].get('funding_acknowledgement_text'))
                 <funding_acknowledgement_text>$Citation_Information['Funding_Acknowledgement']['funding_acknowledgement_text']$</funding_acknowledgement_text>
+                $END_IF
             </Funding_Acknowledgement>
             $END_IF
         $END_IF
@@ -83,18 +89,28 @@ $END_IF
         $IF(Internal_Reference)
         $FOR(field, k=Internal_Reference)
         <Internal_Reference>
+            $IF(field.get('lidvid_reference'))
+            <lidvid_reference>$field['lidvid_reference']$</lidvid_reference>
+            $ELSE
             <lid_reference>$field['lid_reference']$</lid_reference>
+            $END_IF
             <reference_type>$field['reference_type']$</reference_type>
+            $IF(field.get('comment'))
             <comment>$field['comment']$</comment>
+            $END_IF
         </Internal_Reference>
         $END_FOR
         $END_IF
         $IF(External_Reference)
         $FOR(field, k=External_Reference)
         <External_Reference>
+            $IF(field.get('doi'))
             <doi>$field['doi']$</doi>
+            $END_IF
             <reference_text>$field['reference_text']$</reference_text>
+            $IF(field.get('description'))
             <description>$field['description']$</description>
+            $END_IF
         </External_Reference>
         $END_FOR
         $END_IF
@@ -103,7 +119,9 @@ $END_IF
         <Source_Product_Internal>
             <lidvid_reference>$field['lidvid_reference']$</lidvid_reference>
             <reference_type>$field['reference_type']$</reference_type>
+            $IF(field.get('comment'))
             <comment>$field['comment']$</comment>
+            $END_IF
         </Source_Product_Internal>
         $END_FOR
         $END_IF
@@ -112,9 +130,15 @@ $END_IF
         <Source_Product_External>
             <external_source_product_identifier>$field['external_source_product_identifier']$</external_source_product_identifier>
             <reference_type>$field['reference_type']$</reference_type>
+            $IF(field.get('doi'))
             <doi>$field['doi']$</doi>
+            $END_IF
+            $IF(field.get('curating_facility'))
             <curating_facility>$field['curating_facility']$</curating_facility>
+            $END_IF
+            $IF(field.get('description'))
             <description>$field['description']$</description>
+            $END_IF
         </Source_Product_External>
         $END_FOR
         $END_IF
@@ -182,7 +206,7 @@ $IF(Table_Character)
                     <field_location unit="byte">$field['field_location']$</field_location>
                     <data_type>$field['data_type']$</data_type>
                     <field_length unit="byte">$field['field_length']$</field_length>
-                    <description>XPath: $field['xpath']$</description>
+                    <description>$field['description']$</description>
                 </Field_Character>
             $END_FOR
             </Record_Character>
@@ -207,7 +231,7 @@ $IF(Table_Delimited)
                     <field_number>$field['field_number']$</field_number>
                     <data_type>$field['data_type']$</data_type>
                     <maximum_field_length unit="byte">$field['maximum_field_length']$</maximum_field_length>
-                    <description>XPath: $field['xpath']$</description>
+                    <description>$field['description']$</description>
                 </Field_Delimited>
             $END_FOR
             </Record_Delimited>

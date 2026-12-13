@@ -209,6 +209,22 @@ def test_xpath_list_specified_path_overwrites_with_warning(
     assert out.read_bytes() != b'OLD'
 
 
+def test_xpath_list_output_folder_missing_exits_1(
+    seeded_cache_overlay: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An --output-file in a folder that does not exist is a user error (exit 1)."""
+    caplog.set_level(logging.ERROR, logger='pds4indextools')
+    missing = tmp_path / 'no_such_dir'
+    argv = _xpath_argv(
+        BUNDLES / 'simple_pds_only',
+        '**/*.lblx',
+        configs=(CONFIGS / 'minimal.yaml', seeded_cache_overlay),
+        output_file=missing / 'columns.yaml',
+    )
+    assert main(argv) == 1
+    assert f'output folder does not exist: {missing}' in caplog.text
+
+
 def test_xpath_list_specified_path_no_extension_appends_yaml(
     seeded_cache_overlay: Path, tmp_path: Path
 ) -> None:

@@ -18,7 +18,7 @@ and the ``product_class`` literal (R-LBL-010); absolute-path enforcement for
 ``xsd_cache_dir`` (R-CFG-024/040); the ``columns`` list of
 :class:`~pds4indextools.config.ColumnSpec` entries with exactly-one-selector,
 auto-token, whitespace, charset, duplicate, and order rules (R-MAP-030/031,
-R-MAP-040/043, R-MAP-300/312/320, R-AUTO-001); and sort-key shape parsing
+R-MAP-040/043/044, R-MAP-300/312/320, R-AUTO-001); and sort-key shape parsing
 (R-SORT-010/020).
 """
 
@@ -34,6 +34,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
     ValidationError,
     model_validator,
 )
@@ -45,11 +48,16 @@ __all__ = [
     'AbsolutePath',
     'CitationInformation',
     'ColumnSpec',
+    'ExternalReference',
+    'FundingAcknowledgement',
     'IndexConfig',
+    'InternalReference',
     'LabelContents',
     'ModificationDetail',
     'NillableEntry',
     'OutputSection',
+    'SourceProductExternal',
+    'SourceProductInternal',
     'load_config',
     'parse_sort_key',
 ]
@@ -110,6 +118,26 @@ def _require_absolute(path: Path) -> Path:
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute)]
 
 
+def _require_directory_if_exists(path: Path) -> Path:
+    """Return ``path`` unless it exists and is not a directory.
+
+    Parameters:
+        path: The filesystem path to check.
+
+    Returns:
+        The same :class:`~pathlib.Path` when it is absent or a directory.
+
+    Raises:
+        ValueError: If ``path`` exists but is not a directory.
+    """
+    if path.exists() and not path.is_dir():
+        raise ValueError(f'path exists but is not a directory: {path}')
+    return path
+
+
+_CacheDirPath = Annotated[AbsolutePath, AfterValidator(_require_directory_if_exists)]
+
+
 def parse_sort_key(spec: str) -> tuple[str, bool]:
     """Parse a ``sort_by`` entry into its column name and sort direction.
 
@@ -160,6 +188,25 @@ def _validate_name_charset(name: str) -> None:
         raise ValueError(f'column name must not contain a comma: {name!r}')
     if '"' in name:
         raise ValueError(f'column name must not contain a double-quote: {name!r}')
+
+
+def _validate_missing_value_text(text: str) -> None:
+    """Enforce the R-MAP-044 charset on a rendered ``missing_value``.
+
+    Parameters:
+        text: The ``missing_value`` as it will be written into the CSV.
+
+    Raises:
+        ValueError: If ``text`` contains any character outside printable
+            ASCII (0x20-0x7E) or a double-quote.
+    """
+    for character in text:
+        if ord(character) < 0x20 or ord(character) > 0x7E:
+            raise ValueError(
+                f'missing_value contains a non-printable or non-ASCII character: {text!r}'
+            )
+    if '"' in text:
+        raise ValueError(f'missing_value must not contain a double-quote: {text!r}')
 
 
 def _reserved_label_content_keys() -> frozenset[str]:
@@ -224,6 +271,131 @@ class OutputSection(BaseModel):
         return self
 
 
+class FundingAcknowledgement(BaseModel):
+    """A funding acknowledgement inside ``Citation_Information``.
+
+    Only ``funding_source`` is required, matching the PDS4 schema; the
+    template omits any optional element that is not supplied. Unknown keys
+    are accepted and passed through (``extra='allow'``).
+
+    Parameters:
+        funding_source: The funding agency or organization.
+        funding_year: Optional year of the award.
+        funding_award: Optional award identifier.
+        funding_acknowledgement_text: Optional acknowledgement text.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    funding_source: str
+    funding_year: int | str | None = None
+    funding_award: str | None = None
+    funding_acknowledgement_text: str | None = None
+
+
+class InternalReference(BaseModel):
+    """One ``Internal_Reference`` entry for the generated label's Reference_List.
+
+    Exactly one of ``lid_reference`` and ``lidvid_reference`` is required, as
+    is ``reference_type``; ``comment`` is optional. Unknown keys are accepted
+    and passed through (``extra='allow'``).
+
+    Parameters:
+        lid_reference: The referenced product's LID.
+        lidvid_reference: The referenced product's LIDVID.
+        reference_type: The PDS4 reference type.
+        comment: Optional comment.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    lid_reference: str | None = None
+    lidvid_reference: str | None = None
+    reference_type: str
+    comment: str | None = None
+
+    @model_validator(mode='after')
+    def _require_one_reference(self) -> 'InternalReference':
+        """Require exactly one of ``lid_reference`` and ``lidvid_reference``."""
+        if (self.lid_reference is None) == (self.lidvid_reference is None):
+            raise ValueError('give exactly one of lid_reference or lidvid_reference')
+        return self
+
+
+class ExternalReference(BaseModel):
+    """One ``External_Reference`` entry for the generated label's Reference_List.
+
+    ``reference_text`` is required; ``doi`` and ``description`` are optional.
+    Unknown keys are accepted and passed through (``extra='allow'``).
+
+    Parameters:
+        doi: Optional digital object identifier.
+        reference_text: The full reference citation.
+        description: Optional description.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    doi: str | None = None
+    reference_text: str
+    description: str | None = None
+
+
+class SourceProductInternal(BaseModel):
+    """One ``Source_Product_Internal`` entry for the generated label.
+
+    ``lidvid_reference`` and ``reference_type`` are required; ``comment`` is
+    optional. Unknown keys are accepted and passed through
+    (``extra='allow'``).
+
+    Parameters:
+        lidvid_reference: The source product's LIDVID.
+        reference_type: The PDS4 reference type.
+        comment: Optional comment.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    lidvid_reference: str
+    reference_type: str
+    comment: str | None = None
+
+
+class SourceProductExternal(BaseModel):
+    """One ``Source_Product_External`` entry for the generated label.
+
+    ``external_source_product_identifier`` and ``reference_type`` are
+    required; ``doi``, ``curating_facility``, and ``description`` are
+    optional. Unknown keys are accepted and passed through
+    (``extra='allow'``).
+
+    Parameters:
+        external_source_product_identifier: The source product's identifier.
+        reference_type: The PDS4 reference type.
+        doi: Optional digital object identifier.
+        curating_facility: Optional curating facility.
+        description: Optional description.
+
+    Implements R-CFG-022.
+    """
+
+    model_config = ConfigDict(extra='allow')
+
+    external_source_product_identifier: str
+    reference_type: str
+    doi: str | None = None
+    curating_facility: str | None = None
+    description: str | None = None
+
+
 class CitationInformation(BaseModel):
     """Optional citation metadata passed through to the label template.
 
@@ -250,7 +422,7 @@ class CitationInformation(BaseModel):
     doi: str | None = None
     keyword: str | list[str] | None = None
     description: str | None = None
-    Funding_Acknowledgement: dict[str, Any] | None = None
+    Funding_Acknowledgement: FundingAcknowledgement | None = None
 
 
 class ModificationDetail(BaseModel):
@@ -313,10 +485,10 @@ class LabelContents(BaseModel):
     title: str | None = None
     Citation_Information: CitationInformation | None = None
     Modification_Detail: list[ModificationDetail] | ModificationDetail | None = None
-    Internal_Reference: list[dict[str, Any]] | None = None
-    External_Reference: list[dict[str, Any]] | None = None
-    Source_Product_Internal: list[dict[str, Any]] | None = None
-    Source_Product_External: list[dict[str, Any]] | None = None
+    Internal_Reference: list[InternalReference] | None = None
+    External_Reference: list[ExternalReference] | None = None
+    Source_Product_Internal: list[SourceProductInternal] | None = None
+    Source_Product_External: list[SourceProductExternal] | None = None
     File_Area_Ancillary: dict[str, Any] | None = None
     File_Area_Metadata: dict[str, Any] | None = None
 
@@ -345,8 +517,18 @@ class ColumnSpec(BaseModel):
             (:data:`~pds4indextools.config.AUTO_COLUMN_TOKENS`).
         name: The emitted CSV header; ``None`` or blank falls back to the
             selector text (R-MAP-012.1).
+        missing_value: The literal written into the cell when a label does
+            not contain the ``xpath`` element (R-MISS-030). When it is ``None``
+            (the default) and some label lacks the element, a string-typed
+            column is filled with ``missing`` and any other column makes
+            ``generate_index_file`` fail with a
+            :exc:`~pds4indextools.errors.ConfigError` (R-MISS-010). The empty
+            string ``''`` is accepted for a string-typed column only, with a
+            warning; whitespace-only text is rejected. Only valid on an
+            ``xpath`` entry. Numbers are written with :func:`str`, so quote
+            the value in YAML to control its exact text (e.g. ``'-999.'``).
 
-    Implements R-MAP-300, R-MAP-040, R-MAP-043, and R-AUTO-001.
+    Implements R-MAP-300, R-MAP-040, R-MAP-043, R-MAP-044, and R-AUTO-001.
     """
 
     model_config = ConfigDict(extra='forbid')
@@ -354,6 +536,7 @@ class ColumnSpec(BaseModel):
     xpath: str | None = None
     auto: str | None = None
     name: str | None = None
+    missing_value: StrictStr | StrictInt | StrictFloat | None = None
 
     @property
     def selector(self) -> str:
@@ -378,6 +561,17 @@ class ColumnSpec(BaseModel):
             return self.name.strip()
         return self.selector
 
+    @property
+    def missing_text(self) -> str:
+        """Return the cell text for a label that lacks this column's XPath.
+
+        Returns:
+            ``str(missing_value)`` when it is set, otherwise the empty string.
+            The caller decides what an unset value means for the column's data
+            type (R-MISS-010, R-MISS-030).
+        """
+        return '' if self.missing_value is None else str(self.missing_value)
+
     @model_validator(mode='after')
     def _validate_entry(self) -> 'ColumnSpec':
         """Enforce the per-entry selector, token, whitespace, and name rules."""
@@ -394,6 +588,18 @@ class ColumnSpec(BaseModel):
             raise ValueError(f'xpath selector must not contain whitespace: {self.xpath!r}')
         if self.name is not None and self.name.strip() != '':
             _validate_name_charset(self.name)
+        if self.missing_value is not None:
+            if has_auto:
+                raise ValueError(
+                    f"missing_value is only valid on an 'xpath' entry, not auto {self.auto!r}"
+                )
+            text = self.missing_text
+            if text != '' and text.strip() == '':
+                raise ValueError(
+                    "missing_value must not be only whitespace; use '' for a blank "
+                    'cell in a string column (R-MAP-044)'
+                )
+            _validate_missing_value_text(text)
         return self
 
 
@@ -422,7 +628,7 @@ class IndexConfig(BaseModel):
     label_contents: LabelContents
     output: OutputSection = Field(default_factory=OutputSection)
     columns: list[ColumnSpec] | None = None
-    xsd_cache_dir: AbsolutePath | None = None
+    xsd_cache_dir: _CacheDirPath | None = None
 
     @model_validator(mode='after')
     def _validate_columns(self) -> 'IndexConfig':
@@ -476,6 +682,25 @@ def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]
         else:
             result[key] = value
     return result
+
+
+def _describe_yaml_error(exc: yaml.YAMLError) -> str:
+    """Summarize a PyYAML error as its problem and 1-based position.
+
+    Parameters:
+        exc: The error raised by :func:`yaml.safe_load`.
+
+    Returns:
+        The parser's problem text followed by ``(line N, column M)`` when
+        PyYAML reports a position; otherwise the error's own text on one line.
+    """
+    problem = getattr(exc, 'problem', None)
+    mark = getattr(exc, 'problem_mark', None)
+    if not problem:
+        return ' '.join(str(exc).split())
+    if mark is None:
+        return str(problem)
+    return f'{problem} (line {mark.line + 1}, column {mark.column + 1})'
 
 
 def _load_default_config() -> dict[str, Any]:
@@ -544,7 +769,9 @@ def load_config(paths: Sequence[Path]) -> IndexConfig:
         try:
             loaded = yaml.safe_load(text)
         except yaml.YAMLError as exc:
-            raise ConfigError(f'failed to parse YAML config file: {path}', file_path=path) from exc
+            raise ConfigError(
+                f'failed to parse YAML: {_describe_yaml_error(exc)}', file_path=path
+            ) from exc
         if not isinstance(loaded, dict):
             raise ConfigError(
                 f'config file top level must be a mapping: {path}', file_path=path

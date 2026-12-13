@@ -20,6 +20,16 @@ That writes a commented ``moon_index.yaml`` you can open and edit. (You can
 also start from a blank file and type the few settings by hand.) See
 :doc:`the-settings-file`.
 
+The copy holds only the defaults: it has no columns yet, and it does not yet
+describe your index. Both commands that read labels need that description, so
+add the two required lines now:
+
+.. code-block:: yaml
+
+   label_contents:
+     logical_identifier: urn:nasa:pds:moon_images:index
+     product_class: Product_Ancillary
+
 2. See the columns you can choose from (optional)
 -------------------------------------------------
 
@@ -29,7 +39,7 @@ and hand you a ready-to-edit list of every available custom column:
 .. code-block:: console
 
    $ pds4_create_xml_index generate_xpath_list --bundle-root moon_images \
-       --output-file columns.yaml "**/*.xml"
+       --config-file moon_index.yaml --output-file columns.yaml "**/*.xml"
 
 Open ``columns.yaml``, keep the rows you want, and give each a friendly
 ``name:``. See :doc:`choosing-columns`.
@@ -37,10 +47,12 @@ Open ``columns.yaml``, keep the rows you want, and give each a friendly
 3. Fill in the columns and the description
 ------------------------------------------
 
-Edit ``moon_index.yaml`` so it lists the columns you want and describes the
-index you are creating. The columns are a list, each with either a ready-made
-``auto:`` token or a custom ``xpath:``, plus an optional header ``name:``. The
-description needs at least a ``logical_identifier:`` and a ``product_class:``:
+Edit ``moon_index.yaml`` so it lists the columns you want and finishes
+describing the index you are creating. The columns are a list, each with
+either a ready-made ``auto:`` token or a custom ``xpath:``, plus an optional
+header ``name:``. The description needs at least the ``logical_identifier:``
+and ``product_class:`` you added in step 1; a version and title are worth
+adding too:
 
 .. code-block:: yaml
 

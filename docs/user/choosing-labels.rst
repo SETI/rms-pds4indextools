@@ -40,7 +40,8 @@ into every subfolder and grabs every ``.xml`` file:
 
 .. code-block:: console
 
-   $ pds4_create_xml_index generate_index_file --bundle-root moon_images "**/*.xml"
+   $ pds4_create_xml_index generate_index_file --bundle-root moon_images \
+       --config-file moon_index.yaml "**/*.xml"
 
 Here ``**`` means "this folder and any folders below it, to any depth," and
 ``*.xml`` means "any file name ending in ``.xml``." Together they sweep the
@@ -103,13 +104,15 @@ selections. For example, to include labels ending in either ``.xml`` or
 
 .. code-block:: console
 
-   $ pds4_create_xml_index generate_index_file --bundle-root moon_images "**/*.xml" "**/*.lblx"
+   $ pds4_create_xml_index generate_index_file --bundle-root moon_images \
+       --config-file moon_index.yaml "**/*.xml" "**/*.lblx"
 
 You can also list specific files, or mix broad and narrow patterns:
 
 .. code-block:: console
 
-   $ pds4_create_xml_index generate_index_file --bundle-root moon_images "data/crater_north.xml" "data/mare_plain.xml"
+   $ pds4_create_xml_index generate_index_file --bundle-root moon_images \
+       --config-file moon_index.yaml "data/crater_north.xml" "data/mare_plain.xml"
 
 If a label happens to match more than one of your patterns, it still appears
 only once in the index; the index tool never duplicates a label.
@@ -133,7 +136,7 @@ you so, naming the patterns it tried and the bundle root it searched:
 
 .. code-block:: text
 
-   no files matched any of the patterns ['**/*.fits'] under .../moon_images
+   ERROR [cli] no files matched any of the patterns ['**/*.fits'] under .../moon_images
 
 Nothing is written; there is simply nothing to index. This is almost always a
 small mix-up rather than a real problem. Check that the extension is right

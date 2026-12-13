@@ -277,6 +277,90 @@ def test_absolute_path_in_xsd_cache_dir_accepted(
     assert config.xsd_cache_dir == Path(abspath)
 
 
+def test_xsd_cache_dir_that_is_a_file_rejected(tmp_path: Path) -> None:
+    """An ``xsd_cache_dir`` naming an existing file is a config error, not a crash."""
+    a_file = tmp_path / 'not_a_dir'
+    a_file.write_text('', encoding='utf-8')
+    content = _VALID_LABEL_CONTENTS + f'xsd_cache_dir: {a_file}\n'
+    path = _write_config(tmp_path, 'file_cache.yaml', content)
+    with pytest.raises(ConfigError, match='exists but is not a directory'):
+        load_config([path])
+
+
+# --- Reference and funding sub-fields ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('block', 'expected'),
+    [
+        (
+            '  Internal_Reference:\n    - reference_type: ancillary_to_data\n',
+            'exactly one of lid_reference or lidvid_reference',
+        ),
+        (
+            '  Internal_Reference:\n'
+            '    - lid_reference: urn:nasa:pds:a\n'
+            '      lidvid_reference: urn:nasa:pds:a::1.0\n'
+            '      reference_type: ancillary_to_data\n',
+            'exactly one of lid_reference or lidvid_reference',
+        ),
+        (
+            '  Internal_Reference:\n    - lid_reference: urn:nasa:pds:a\n',
+            'Internal_Reference.0.reference_type: Field required',
+        ),
+        (
+            '  External_Reference:\n    - doi: 10.1/x\n',
+            'External_Reference.0.reference_text: Field required',
+        ),
+        (
+            '  Source_Product_Internal:\n    - reference_type: data_to_raw_product\n',
+            'Source_Product_Internal.0.lidvid_reference: Field required',
+        ),
+        (
+            '  Source_Product_External:\n    - doi: 10.1/x\n',
+            'Source_Product_External.0.external_source_product_identifier: Field required',
+        ),
+        (
+            '  Citation_Information:\n    Funding_Acknowledgement:\n      funding_year: 2020\n',
+            'Funding_Acknowledgement.funding_source: Field required',
+        ),
+    ],
+)
+def test_reference_entry_missing_required_key_rejected(
+    block: str, expected: str, tmp_path: Path
+) -> None:
+    """A reference or funding entry lacking a schema-required key is a ConfigError."""
+    path = _write_config(tmp_path, 'refs.yaml', _VALID_LABEL_CONTENTS + block)
+    with pytest.raises(ConfigError) as exc_info:
+        load_config([path])
+    assert expected in str(exc_info.value)
+
+
+def test_reference_entries_with_only_required_keys_accepted(tmp_path: Path) -> None:
+    """Optional reference and funding sub-fields may all be left out."""
+    block = (
+        '  Citation_Information:\n'
+        '    Funding_Acknowledgement:\n'
+        '      funding_source: NASA\n'
+        '  Internal_Reference:\n'
+        '    - lid_reference: urn:nasa:pds:a\n'
+        '      reference_type: ancillary_to_data\n'
+        '  External_Reference:\n'
+        '    - reference_text: A paper.\n'
+        '  Source_Product_Internal:\n'
+        '    - lidvid_reference: urn:nasa:pds:a::1.0\n'
+        '      reference_type: data_to_raw_product\n'
+        '  Source_Product_External:\n'
+        '    - external_source_product_identifier: X\n'
+        '      reference_type: data_to_raw_product\n'
+    )
+    path = _write_config(tmp_path, 'refs.yaml', _VALID_LABEL_CONTENTS + block)
+    config = load_config([path])
+    internal = config.label_contents.Internal_Reference
+    assert internal is not None
+    assert internal[0].comment is None
+
+
 # --- Merge / overlay semantics (inline three-YAML tests) ------------------
 
 
@@ -394,6 +478,28 @@ def test_yaml_parse_error_wrapped_in_configerror(tmp_path: Path) -> None:
     assert isinstance(exc_info.value.__cause__, yaml.YAMLError)
     assert exc_info.value.file_path == path
     assert 'parse' in str(exc_info.value).lower()
+
+
+@pytest.mark.parametrize(
+    ('content', 'expected'),
+    [
+        (
+            'output:\n\tfixed_width: true\n',
+            "found character '\\t' that cannot start any token (line 2, column 1)",
+        ),
+        ('foo: [1, 2\n', '(line 2, column 1)'),
+    ],
+)
+def test_yaml_parse_error_names_problem_and_line(
+    tmp_path: Path, content: str, expected: str
+) -> None:
+    """The YAML error names the parser's problem and a 1-based line. T-ID: R-CFG-010."""
+    path = _write_config(tmp_path, 'bad.yaml', content)
+    with pytest.raises(ConfigError) as exc_info:
+        load_config([path])
+    message = str(exc_info.value)
+    assert expected in message
+    assert message.count(str(path)) <= 1
 
 
 def test_load_config_nonexistent_file_raises(tmp_path: Path) -> None:
@@ -723,3 +829,69 @@ def test_columns_list_replaced_wholesale_on_merge(configs_dir: Path) -> None:
     config = load_config([configs_dir / 'simple.yaml', configs_dir / 'columns_only_lid.yaml'])
     assert config.columns is not None
     assert len(config.columns) == 1
+
+
+# --- Per-column missing_value (R-MAP-044) ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ('yaml_value', 'expected_text'),
+    [
+        ("'-999.'", '-999.'),
+        ('-999', '-999'),
+        ('-999.0', '-999.0'),
+        ("'N/A'", 'N/A'),
+        ("''", ''),
+    ],
+    ids=['quoted-string', 'int', 'float', 'text', 'empty'],
+)
+def test_columns_missing_value_accepted_and_rendered(
+    yaml_value: str, expected_text: str, tmp_path: Path
+) -> None:
+    """``missing_value`` on an xpath entry renders via ``str()``. T-ID: T-MAP-025, R-MAP-044.
+
+    The empty string loads; whether it is allowed depends on the column's data
+    type, which is checked per run (R-MISS-010).
+    """
+    content = (
+        _VALID_LABEL_CONTENTS
+        + f'columns:\n  - xpath: pds:A<1>\n    name: A\n    missing_value: {yaml_value}\n'
+    )
+    path = _write_config(tmp_path, 'missing_value.yaml', content)
+    config = load_config([path])
+    assert config.columns is not None
+    assert config.columns[0].missing_text == expected_text
+
+
+def test_columns_missing_value_omitted_is_none(tmp_path: Path) -> None:
+    """``missing_value`` is optional at load time; absence is checked per run.
+
+    T-ID: R-MISS-010, R-MAP-044.
+    """
+    content = _VALID_LABEL_CONTENTS + 'columns:\n  - xpath: pds:A<1>\n    name: A\n'
+    path = _write_config(tmp_path, 'no_missing_value.yaml', content)
+    config = load_config([path])
+    assert config.columns is not None
+    assert config.columns[0].missing_value is None
+    assert config.columns[0].missing_text == ''
+
+
+@pytest.mark.parametrize(
+    ('entry', 'message'),
+    [
+        ('  - auto: lid\n    missing_value: x\n', 'only valid on an'),
+        ('  - xpath: pds:A<1>\n    missing_value: true\n', 'missing_value'),
+        ('  - xpath: pds:A<1>\n    missing_value: "caf\\u00e9"\n', 'non-ASCII'),
+        ("  - xpath: pds:A<1>\n    missing_value: 'a\"b'\n", 'double-quote'),
+        ('  - xpath: pds:A<1>\n    missing_value: "a\\tb"\n', 'non-printable'),
+        ('  - xpath: pds:A<1>\n    missing_value: [1]\n', 'missing_value'),
+        ("  - xpath: pds:A<1>\n    missing_value: '   '\n", 'only whitespace'),
+    ],
+    ids=['on-auto', 'boolean', 'non-ascii', 'double-quote', 'tab', 'list', 'spaces'],
+)
+def test_columns_missing_value_rejected(entry: str, message: str, tmp_path: Path) -> None:
+    """Invalid ``missing_value`` entries are a ConfigError. T-ID: T-MAP-025, R-MAP-044."""
+    content = _VALID_LABEL_CONTENTS + 'columns:\n' + entry
+    path = _write_config(tmp_path, 'bad_missing_value.yaml', content)
+    with pytest.raises(ConfigError, match=message):
+        load_config([path])

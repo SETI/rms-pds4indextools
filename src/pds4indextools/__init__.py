@@ -35,11 +35,16 @@ from pds4indextools.config import (  # noqa: E402
     AbsolutePath,
     CitationInformation,
     ColumnSpec,
+    ExternalReference,
+    FundingAcknowledgement,
     IndexConfig,
+    InternalReference,
     LabelContents,
     ModificationDetail,
     NillableEntry,
     OutputSection,
+    SourceProductExternal,
+    SourceProductInternal,
     load_config,
     parse_sort_key,
 )
@@ -79,6 +84,7 @@ from pds4indextools.label_writer import (  # noqa: E402
     write_label,
 )
 from pds4indextools.schema_types import (  # noqa: E402
+    AUTO_COLUMN_DESCRIPTIONS,
     AUTO_COLUMN_TYPES,
     SchemaCache,
     SchemaTypeResolver,
@@ -87,6 +93,7 @@ from pds4indextools.scraper import ScrapeResult, scrape_label  # noqa: E402
 from pds4indextools.xpath_norm import canonicalize_xpath, renumber_xpaths  # noqa: E402
 
 __all__ = [
+    'AUTO_COLUMN_DESCRIPTIONS',
     'AUTO_COLUMN_TOKENS',
     'AUTO_COLUMN_TYPES',
     'EXIT_INTERNAL_ERROR',
@@ -102,12 +109,15 @@ __all__ = [
     'CopyDefaultConfigArgs',
     'CopyDefaultConfigResult',
     'CsvWritePlan',
+    'ExternalReference',
     'FailSlowAggregateError',
+    'FundingAcknowledgement',
     'GenerateIndexFileArgs',
     'GenerateIndexFileResult',
     'GenerateXpathListArgs',
     'GenerateXpathListResult',
     'IndexConfig',
+    'InternalReference',
     'LabelContents',
     'LabelError',
     'LidError',
@@ -127,6 +137,8 @@ __all__ = [
     'SchemaVersionError',
     'ScrapeResult',
     'ScrapedValueError',
+    'SourceProductExternal',
+    'SourceProductInternal',
     'XPathError',
     'build_plan',
     'build_substitution_dict',

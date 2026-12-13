@@ -39,20 +39,50 @@ through every label, gathers all the problems, and lists them together at the
 end. Note that even with ``--fail-slow``, if any label failed, no index is
 written; fix them all and rerun. See :doc:`running-it`.
 
-"A value looks wrong or empty"
-------------------------------
+"Some non-string columns are absent from some labels and set no missing_value"
+------------------------------------------------------------------------------
 
-*What you see:* the index builds fine, but a column is blank for some rows, or
-holds a value you did not expect.
+*What you see:* the run stops before writing anything, with a message that
+lists one or more columns with their data types, how many labels lack each
+one, and a few example label files.
 
-*What it means:* usually one of two things. Either the element that column
-points to is genuinely absent from those particular labels, in which case a
-blank cell is the honest answer, or the column address points at a slightly
-different place than you intended.
+*What it means:* each listed column is a number, date, or other non-text
+column that points to an element some labels do not contain, and the column
+does not say what to write in its place. (A text column in the same situation
+is simply filled with ``missing``.) Either the element really is absent from
+those labels, or the column address points at a slightly different place than
+you intended.
 
-*How to fix it:* first, check whether the labels with blank cells really
-contain that piece of information; if some do not, the blank is correct.
-Otherwise, re-check the column address against a label that *does* have the
+*How to fix it:* open one of the example labels and check whether it really
+lacks that piece of information. If it does, add a ``missing_value:`` to that
+column's entry; the message suggests one, such as ``'-998.0'`` for a real
+number. See :doc:`configuration-reference`. If the label *does* have it,
+re-check the column address against that label.
+
+"It says missing_value '' is only allowed for string columns"
+-------------------------------------------------------------
+
+*What you see:* the run stops before writing anything and lists columns that
+set ``missing_value: ''``.
+
+*What it means:* a blank cell is allowed only in a text column. The listed
+columns hold numbers, dates, or other formatted values.
+
+*How to fix it:* give each listed column a non-blank ``missing_value:``, such
+as ``'-999'``.
+
+"A value looks wrong"
+---------------------
+
+*What you see:* the index builds fine, but a column holds a value you did not
+expect, such as ``missing``.
+
+*What it means:* usually the column address points at a slightly different
+place than you intended, or the label lacks the element and the cell holds
+the placeholder: your ``missing_value:``, or ``missing`` for a text column
+that sets none.
+
+*How to fix it:* re-check the column address against a label that has the
 value. The surest way to get an address right is to let the index tool write it for
 you with ``generate_xpath_list`` and copy the exact line, rather than typing an
 address by hand. See :doc:`choosing-columns`.
@@ -80,7 +110,14 @@ sees there. See :doc:`installing`.
 -------------------------------
 
 *What you see:* a message that the settings file could not be read or is not
-valid, sometimes pointing at a line number.
+valid. When the YAML itself is malformed, the message names the problem and
+where the parser noticed it, for example:
+
+.. code-block:: text
+
+   ERROR [cli] .../moon_index.yaml: failed to parse YAML: found character '\t' that cannot start any token (line 2, column 1)
+
+The slip is usually on that line or just above it.
 
 *What it means:* the YAML in your settings file has a formatting slip. YAML is
 picky about layout, and a few small mistakes account for most rejections:
@@ -123,6 +160,44 @@ at least a ``logical_identifier`` and a ``product_class``:
 See :doc:`describing-the-index` for what each field means and which values
 ``product_class`` accepts.
 
+"It says the output folder does not exist"
+------------------------------------------
+
+*What you see:* the run stops before reading any labels, with a message such
+as ``output folder does not exist: .../results``.
+
+*What it means:* ``--output-file`` names a file inside a folder that is not
+there. The index tool does not create folders for you.
+
+*How to fix it:* create the folder first, or point ``--output-file`` at a
+folder that already exists.
+
+"It says the label template is not an existing file"
+----------------------------------------------------
+
+*What you see:* the run stops before reading any labels, with a message that
+the ``--label-template`` you gave is not an existing file, or is not readable.
+
+*What it means:* the path after ``--label-template`` is misspelled, names a
+folder, or names a file you are not allowed to read.
+
+*How to fix it:* check the path, or leave ``--label-template`` off to use the
+built-in template, which is what most runs need.
+
+"It says it cannot write to the XSD cache directory"
+----------------------------------------------------
+
+*What you see:* a message that the ``xsd_cache_dir`` path exists but is not a
+directory, or that the index tool cannot write to the XSD cache directory.
+
+*What it means:* the ``xsd_cache_dir:`` in your settings names a file rather
+than a folder, or a folder you cannot write to, so the downloaded schemas have
+nowhere to go.
+
+*How to fix it:* point ``xsd_cache_dir:`` at a folder you can write to, or set
+it to ``null`` to use the standard per-user location. See
+:doc:`configuration-reference`.
+
 "It refused to overwrite my file"
 ---------------------------------
 
@@ -138,6 +213,6 @@ you really do want to replace the existing file, add ``--force`` to allow it.
 .. note::
 
    When *building an index*, the default output names behave differently: if
-   ``index.csv`` already exists, the index tool quietly writes ``index_1.csv``
-   instead of refusing, so it never overwrites an earlier index. This is
+   ``index.csv`` already exists, the index tool writes ``index_1.csv`` instead,
+   with a warning saying so, so it never overwrites an earlier index. This is
    covered on the :doc:`running-it` page.

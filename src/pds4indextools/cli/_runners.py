@@ -12,6 +12,7 @@ Implements spec section 4 (R-IDX-*), section 5, section 6, section 17.3
 """
 
 import importlib.resources
+import os
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -47,7 +48,11 @@ from pds4indextools.label_writer import (
     load_packaged_template,
     write_label,
 )
-from pds4indextools.schema_types import SchemaCache, SchemaTypeResolver
+from pds4indextools.schema_types import (
+    AUTO_COLUMN_DESCRIPTIONS,
+    SchemaCache,
+    SchemaTypeResolver,
+)
 from pds4indextools.scraper import ScrapeResult, scrape_label
 
 __all__ = [
@@ -91,6 +96,43 @@ def _resolve_bundle_root(bundle_root: Path) -> Path:
     if not resolved.is_dir():
         raise CliError(f'bundle root is not a directory: {resolved}', file_path=resolved)
     return resolved
+
+
+def _require_output_directory(*paths: Path) -> None:
+    """Check that each output path's parent folder exists before any work starts.
+
+    Parameters:
+        paths: The absolute output paths the run will write.
+
+    Raises:
+        CliError: If a parent folder is missing or is not a directory.
+    """
+    for path in paths:
+        if not path.parent.is_dir():
+            raise CliError(f'output folder does not exist: {path.parent}', file_path=path)
+
+
+def _require_label_template(label_template: Path | None) -> None:
+    """Check that a user-supplied ``--label-template`` is a readable file.
+
+    Parameters:
+        label_template: The custom template path, or ``None`` for the
+            packaged default.
+
+    Raises:
+        CliError: If the path is missing, not a regular file, or unreadable.
+    """
+    if label_template is None:
+        return
+    if not label_template.is_file():
+        raise CliError(
+            f'label template is not an existing file: {label_template}',
+            file_path=label_template,
+        )
+    if not os.access(label_template, os.R_OK):
+        raise CliError(
+            f'label template is not readable: {label_template}', file_path=label_template
+        )
 
 
 def _discover_labels(bundle_root: Path, patterns: Sequence[str]) -> list[Path]:
@@ -226,35 +268,203 @@ def _scrape_all(
     return results
 
 
-def _project_rows(
-    results: Sequence[ScrapeResult], columns: Sequence[ColumnSpec]
-) -> list[dict[str, str]]:
-    """Project each scrape result onto the configured columns (R-MAP-310/311).
+# How many example label paths a missing-value error names per column.
+_MISSING_EXAMPLES = 3
+
+# Cell text for a string-typed column whose element a label lacks when the
+# column sets no missing_value (R-MISS-010). It matches the ``missing``
+# replacement of ``pds:ASCII_Short_String_Collapsed`` in the default nillable
+# config.
+_STRING_MISSING_DEFAULT = 'missing'
+
+# The suggested missing_value shown for a type with no nillable entry.
+_FALLBACK_MISSING_HINT = '-999'
+
+
+def _is_string_type(data_type: str) -> bool:
+    """Return whether a resolved PDS4 data type is a string (text) type.
 
     Parameters:
-        results: The successful scrape results.
-        columns: The configured output columns.
+        data_type: A resolved type such as ``pds:ASCII_Short_String_Collapsed``.
 
     Returns:
-        One row dict per result, keyed by column header; an XPath column
-        matching no label yields an empty cell (R-MAP-311).
+        ``True`` for the free-text types, whose names contain ``String`` or
+        ``Text`` (e.g. ``ASCII_Short_String_Collapsed``, ``ASCII_Text_Preserved``,
+        ``UTF8_String``); ``False`` for numbers, dates, identifiers, and the
+        other formatted types.
+    """
+    local = data_type.rpartition(':')[2]
+    return 'String' in local or 'Text' in local
+
+
+def _check_missing_values(
+    columns: Sequence[ColumnSpec], column_types: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Validate empty ``missing_value`` settings against each column's type.
+
+    Parameters:
+        columns: The configured output columns.
+        column_types: The resolved data type of every column, keyed by header.
+
+    Returns:
+        One warning per string-typed column whose ``missing_value`` is ``''``.
+
+    Raises:
+        ConfigError: If a column that is not string-typed sets
+            ``missing_value: ''``; a blank cell is only allowed for text
+            (R-MAP-044, R-MISS-010).
+    """
+    warnings: list[str] = []
+    not_string: list[str] = []
+    for column in columns:
+        if column.missing_value != '':
+            continue
+        data_type = column_types[column.header]
+        if _is_string_type(data_type):
+            warnings.append(
+                f"column {column.header}: missing_value is ''; labels that lack "
+                'this element get a blank cell'
+            )
+        else:
+            not_string.append(f'  {column.header} ({_type_name(data_type)})')
+    if not_string:
+        raise ConfigError(
+            "missing_value '' is only allowed for string columns; give these "
+            'column(s) a non-blank missing_value:\n' + '\n'.join(not_string)
+        )
+    return tuple(warnings)
+
+
+def _type_name(data_type: str) -> str:
+    """Return a resolved data type without its namespace prefix."""
+    return data_type.rpartition(':')[2]
+
+
+def _project_rows(
+    results: Sequence[ScrapeResult],
+    columns: Sequence[ColumnSpec],
+    column_types: Mapping[str, str],
+    config: IndexConfig,
+) -> list[dict[str, str]]:
+    """Project each scrape result onto the configured columns.
+
+    Parameters:
+        results: The successful scrape results, in discovery order.
+        columns: The configured output columns.
+        column_types: The resolved data type of every column, keyed by header.
+        config: The merged config, whose ``nillable`` section supplies the
+            suggested values in the error message.
+
+    Returns:
+        One row dict per result, keyed by column header. An XPath column whose
+        element a label lacks gets the column's ``missing_value`` text, or
+        ``missing`` for a string-typed column that sets none (R-MISS-010,
+        R-MISS-030).
+
+    Raises:
+        ConfigError: If any label lacks the element of a column that is not
+            string-typed and sets no ``missing_value``. Every such column is
+            reported in one error, with the number of labels lacking it and
+            example label paths, so the user can fix the config in one pass
+            (R-MISS-010, R-MAP-311).
     """
     rows: list[dict[str, str]] = []
+    lacking: dict[str, list[str]] = {}
+    defaulted: dict[str, int] = {}
     for result in results:
         row: dict[str, str] = {}
         for column in columns:
             token = column.auto
             if token is not None:
                 row[column.header] = result.auto_columns[token]
-            else:
-                row[column.header] = result.rows.get(column.selector, '')
+                continue
+            value = result.rows.get(column.selector)
+            if value is None:
+                if column.missing_value is not None:
+                    value = column.missing_text
+                elif _is_string_type(column_types[column.header]):
+                    value = _STRING_MISSING_DEFAULT
+                    defaulted[column.header] = defaulted.get(column.header, 0) + 1
+                else:
+                    lacking.setdefault(column.header, []).append(result.auto_columns['filespec'])
+                    value = ''
+            row[column.header] = value
         rows.append(row)
+    if lacking:
+        raise ConfigError(
+            _missing_value_message(lacking, columns, column_types, config, len(results))
+        )
+    for column in columns:
+        count = defaulted.get(column.header)
+        if count is not None:
+            _logger.info(
+                'column %s: absent from %d label(s); wrote %r',
+                column.header,
+                count,
+                _STRING_MISSING_DEFAULT,
+            )
     return rows
+
+
+def _missing_value_message(
+    lacking: Mapping[str, Sequence[str]],
+    columns: Sequence[ColumnSpec],
+    column_types: Mapping[str, str],
+    config: IndexConfig,
+    label_count: int,
+) -> str:
+    """Render the R-MISS-010 error naming every column that needs a ``missing_value``.
+
+    Parameters:
+        lacking: For each offending column header, the bundle-relative paths of
+            the labels that lack its element, in scrape order.
+        columns: The configured output columns, used to keep the report in
+            column declaration order.
+        column_types: The resolved data type of every column, keyed by header.
+        config: The merged config; a column type's ``nillable`` ``missing``
+            value, when there is one, is the suggested ``missing_value``.
+        label_count: The number of scraped labels.
+
+    Returns:
+        A multi-line message: a summary line, then one line per column giving
+        its type, how many labels lack the element, and up to three example
+        paths, then a hint showing the ``missing_value`` key to add.
+    """
+    lines = [
+        f'{len(lacking)} non-string column(s) are absent from some labels and set no '
+        "missing_value. Add a missing_value to each of these columns' entries in "
+        'the config:'
+    ]
+    first: ColumnSpec | None = None
+    for column in columns:
+        paths = lacking.get(column.header)
+        if paths is None:
+            continue
+        first = first or column
+        shown = ', '.join(paths[:_MISSING_EXAMPLES])
+        extra = len(paths) - _MISSING_EXAMPLES
+        more = f', ... ({extra} more)' if extra > 0 else ''
+        lines.append(
+            f'  {column.header} ({_type_name(column_types[column.header])}): absent from '
+            f'{len(paths)} of {label_count} label(s), e.g. {shown}{more}'
+        )
+    if first is not None:
+        entry = config.nillable.get(column_types[first.header])
+        hint = _FALLBACK_MISSING_HINT if entry is None else str(entry.missing)
+        lines += [
+            'For example:',
+            f'  - xpath: {first.selector}',
+            f'    name: {first.header}',
+            f"    missing_value: '{hint}'",
+        ]
+    return '\n'.join(lines)
 
 
 def _build_column_metadata(
     columns: Sequence[ColumnSpec], resolver: SchemaTypeResolver
-) -> tuple[list[str], dict[str, bool], dict[str, str], dict[str, str], dict[str, str]]:
+) -> tuple[
+    list[str], dict[str, bool], dict[str, str], dict[str, str], dict[str, str], dict[str, str]
+]:
     """Assemble the parallel per-column metadata the writers need.
 
     Parameters:
@@ -263,8 +473,12 @@ def _build_column_metadata(
 
     Returns:
         A ``(headers, column_is_auto, auto_tokens, column_xpaths,
-        column_types)`` tuple. ``auto_tokens`` omits XPath columns; the other
-        maps are keyed by every column header.
+        column_types, column_descriptions)`` tuple. ``auto_tokens`` omits
+        XPath columns; the other maps are keyed by every column header.
+        ``column_descriptions`` holds the label ``<description>`` text: the
+        dictionary definition of an XPath column's element, ``XPath: <xpath>``
+        when no registered schema documents it, or the fixed text of an auto
+        column (R-LBL-020).
 
     Raises:
         SchemaResolutionError: If an XPath column's leaf tag cannot be typed.
@@ -274,13 +488,20 @@ def _build_column_metadata(
     auto_tokens = {column.header: column.auto for column in columns if column.auto is not None}
     column_xpaths = {column.header: column.selector for column in columns}
     column_types: dict[str, str] = {}
+    column_descriptions: dict[str, str] = {}
     for column in columns:
         token = column.auto
         if token is not None:
             column_types[column.header] = resolver.auto_column_type(token)
+            column_descriptions[column.header] = AUTO_COLUMN_DESCRIPTIONS[token]
         else:
-            column_types[column.header] = resolver.resolve(_leaf_tag(column.selector))
-    return headers, column_is_auto, auto_tokens, column_xpaths, column_types
+            leaf = _leaf_tag(column.selector)
+            column_types[column.header] = resolver.resolve(leaf)
+            definition = resolver.describe(leaf)
+            column_descriptions[column.header] = (
+                f'XPath: {column.selector}' if definition is None else definition
+            )
+    return headers, column_is_auto, auto_tokens, column_xpaths, column_types, column_descriptions
 
 
 @contextmanager
@@ -311,6 +532,7 @@ def _write_index_outputs(
     columns: Sequence[ColumnSpec],
     column_types: Mapping[str, str],
     column_xpaths: Mapping[str, str],
+    column_descriptions: Mapping[str, str],
 ) -> None:
     """Write the CSV and label atomically, cleaning up on any failure.
 
@@ -330,6 +552,7 @@ def _write_index_outputs(
         columns: The configured output columns, parallel to ``plan.columns``.
         column_types: Maps each header to its resolved PDS4 type.
         column_xpaths: Maps each header to its raw XPath or auto token.
+        column_descriptions: Maps each header to its label description.
     """
     label_tmp = label_path.with_name(label_path.name + '.tmp')
     with _atomic_writes((label_tmp, label_path)):
@@ -343,6 +566,7 @@ def _write_index_outputs(
                 column_specs=columns,
                 column_types=column_types,
                 column_xpaths=column_xpaths,
+                column_descriptions=column_descriptions,
                 csv_absolute_path=csv_path,
             )
             with _template_source(args.label_template) as template_path:
@@ -367,7 +591,8 @@ def run_generate_index_file(args: GenerateIndexFileArgs) -> GenerateIndexFileRes
         The :class:`GenerateIndexFileResult` describing the written outputs.
 
     Raises:
-        CliError: On an invalid bundle root, pattern, or empty discovery.
+        CliError: On an invalid bundle root, pattern, or empty discovery, a
+            missing output folder, or an unreadable label template.
         ConfigError: On an invalid config chain or a config with no columns.
         Pds4IndexError: On a scraping, schema, or output failure.
         FailSlowAggregateError: When fail-slow accumulated errors (R-API-004).
@@ -389,14 +614,24 @@ def run_generate_index_file(args: GenerateIndexFileArgs) -> GenerateIndexFileRes
     columns = config.columns
     resolver = SchemaTypeResolver(SchemaCache(cache_dir=config.xsd_cache_dir))
     csv_path, label_path, warnings = _resolve_output_paths(args.output_file)
+    _require_output_directory(csv_path, label_path)
+    _require_label_template(args.label_template)
     _emit_warnings(warnings)
     results = _scrape_all(
         bundle_root, labels, config=config, resolver=resolver, fail_slow=args.fail_slow
     )
-    rows = _project_rows(results, columns)
-    headers, column_is_auto, auto_tokens, column_xpaths, column_types = _build_column_metadata(
-        columns, resolver
-    )
+    (
+        headers,
+        column_is_auto,
+        auto_tokens,
+        column_xpaths,
+        column_types,
+        column_descriptions,
+    ) = _build_column_metadata(columns, resolver)
+    missing_warnings = _check_missing_values(columns, column_types)
+    _emit_warnings(missing_warnings)
+    warnings = (*warnings, *missing_warnings)
+    rows = _project_rows(results, columns, column_types, config)
     plan = build_plan(
         rows=rows,
         columns=headers,
@@ -413,6 +648,7 @@ def run_generate_index_file(args: GenerateIndexFileArgs) -> GenerateIndexFileRes
         columns=columns,
         column_types=column_types,
         column_xpaths=column_xpaths,
+        column_descriptions=column_descriptions,
     )
     return GenerateIndexFileResult(
         csv_path=csv_path,
@@ -457,7 +693,8 @@ def run_generate_xpath_list(args: GenerateXpathListArgs) -> GenerateXpathListRes
         The :class:`GenerateXpathListResult` describing the written YAML.
 
     Raises:
-        CliError: On an invalid bundle root, pattern, or empty discovery.
+        CliError: On an invalid bundle root, pattern, or empty discovery, or
+            a missing output folder.
         ConfigError: On an invalid config chain.
         Pds4IndexError: On a scraping or schema failure.
         FailSlowAggregateError: When fail-slow accumulated errors (R-API-004).
@@ -473,6 +710,7 @@ def run_generate_xpath_list(args: GenerateXpathListArgs) -> GenerateXpathListRes
     config = _load_validated_config(args.config_files)
     resolver = SchemaTypeResolver(SchemaCache(cache_dir=config.xsd_cache_dir))
     output_path, warnings = _resolve_xpath_list_output_path(args.output_file)
+    _require_output_directory(output_path)
     _emit_warnings(warnings)
     results = _scrape_all(
         bundle_root, labels, config=config, resolver=resolver, fail_slow=args.fail_slow

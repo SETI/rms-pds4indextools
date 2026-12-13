@@ -73,6 +73,19 @@ FULL_COLUMNS: list[tuple[str, str, bool]] = [
 # uses a config that omits these entirely (the CSV then needs no quoting).
 COMMA_HEADERS = {'TITLE', 'PURPOSE'}
 
+# missing_value for each non-string column, written when a label lacks the
+# element (R-MISS-010). A non-string column absent from some labels must set
+# one, and it may not be blank. These differ from every nil substitution in the
+# default config, so an absent cell can't be mistaken for a nil one. Every other
+# XPath column is string-typed and sets missing_value '' so an absent cell stays
+# blank instead of taking the 'missing' default.
+MISSING_VALUES = {
+    'OBSID': '-9999',
+    'EXPOSURE': '-9999.0',
+    'START': '0009-01-01',
+    'STOP': '0009-01-01',
+}
+
 
 def _columns_yaml(columns: list[tuple[str, str, bool]]) -> str:
     lines = ['columns:']
@@ -80,6 +93,8 @@ def _columns_yaml(columns: list[tuple[str, str, bool]]) -> str:
         key = 'auto' if is_auto else 'xpath'
         lines.append(f'  - {key}: {selector}')
         lines.append(f'    name: {header}')
+        if not is_auto:
+            lines.append(f"    missing_value: '{MISSING_VALUES.get(header, '')}'")
     return '\n'.join(lines) + '\n'
 
 
@@ -367,7 +382,8 @@ def test_renumbering_repeated_observing_system(seeded_cache_overlay: Path, tmp_p
 
 def test_nil_absent_and_blank_start_date_time(seeded_cache_overlay: Path, tmp_path: Path) -> None:
     """One column, four states across labels: real date, nil (three reasons ->
-    three distinct date substitutions), entirely absent, and present-but-blank."""
+    three distinct date substitutions), entirely absent, and present-but-blank.
+    The last two both get the column's missing_value."""
     cols = [c for c in FULL_COLUMNS if c[0] in {'LID', 'START'}]
     out, _ = _run(seeded_cache_overlay, tmp_path, cols, tag='nil')
     by = _rows_by_lid(out)
@@ -376,8 +392,9 @@ def test_nil_absent_and_blank_start_date_time(seeded_cache_overlay: Path, tmp_pa
     assert by[pfx + 'calibration:cal_b']['START'] == '0002-01-01'  # nil missing
     assert by[pfx + 'imaging:img0002']['START'] == '0003-01-01'  # nil unknown
     assert by[pfx + 'spectra:spec02']['START'] == '0001-01-01'  # nil inapplicable
-    assert by[pfx + 'calibration:plain']['START'] == ''  # absent
-    assert by[pfx + 'document:overview']['START'] == ''  # present-blank
+    assert by[pfx + 'calibration:plain']['START'] == MISSING_VALUES['START']  # absent
+    # present but empty: an element with no text counts as absent
+    assert by[pfx + 'document:overview']['START'] == MISSING_VALUES['START']
 
 
 def test_auto_columns_reflect_path_and_identifier(

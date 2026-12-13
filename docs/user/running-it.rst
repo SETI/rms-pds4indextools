@@ -32,10 +32,12 @@ without anything worth flagging. (If it is the very first run on your machine,
 you may notice a short pause while the index tool fetches the PDS4 schemas it needs,
 as described on the :doc:`installing` page. That happens once.)
 
-If you would like to watch it work, add ``-v`` to the command. The index tool then
-prints progress as it generates the label. Add ``-vv`` (or ``-vvv``) for the
-fullest detail. This is purely for your reassurance or curiosity; it
-does not change the result.
+If you would like to see more of what it does, add ``-v`` to the command. The
+index tool then prints a few messages as it writes the label, and a note for
+any column it filled with ``missing``. Add ``-vv`` (or ``-vvv``) to also see
+each label named as it is read, which is the closest thing to a progress
+report on a large bundle. This is purely for your reassurance or curiosity;
+it does not change the result.
 
 The two files it produced
 -------------------------
@@ -93,15 +95,19 @@ tool supplies for you:
 The second part describes the table file itself. It records the file's name, a
 creation timestamp, and a checksum, the number of records, and, one by one, a
 description of every column, giving each column's header, its position, its
-data type, and a note of where its values came from:
+data type, and a description. For a custom column, the description is the
+PDS4 dictionary's definition of the element the column reads (or the column's
+XPath, if no dictionary describes it); for an ``auto:`` column, it is a fixed
+sentence saying what the column holds:
 
 .. code-block:: xml
 
    <Field_Delimited>
-       <name>TITLE</name>
-       <field_number>3</field_number>
+       <name>VERSION</name>
+       <field_number>4</field_number>
        <data_type>ASCII_Short_String_Collapsed</data_type>
-       ...
+       <maximum_field_length unit="byte">3</maximum_field_length>
+       <description>The version_id attribute provides the version of the product, expressed in the PDS [m.n] notation.</description>
    </Field_Delimited>
 
 You do not have to produce any of that; the index tool measures your table and writes
@@ -119,7 +125,7 @@ it in place and writes to the next free numbered name, telling you so:
 
 .. code-block:: text
 
-   default output name in use; writing to .../index_1.csv and .../index_1.lblx instead
+   WARNING [cli] default output name in use; writing to .../index_1.csv and .../index_1.lblx instead
 
 Run it a third time and you get ``index_2.csv``, and so on. This safety net
 applies to the default names. If you name the output yourself with
@@ -137,18 +143,21 @@ file and what was wrong, and writes nothing:
 
 .. code-block:: text
 
-   .../data/broken.xml: failed to parse label: Premature end of data ...
+   ERROR [cli] .../data/broken.xml: failed to parse label: Premature end of data ...
 
 Stopping early is helpful when you want to fix problems one at a time. But when
 you would rather see *every* troubled label in one pass, add ``--fail-slow``.
-The index tool then works through all the labels, collects every problem, and reports
-them together at the end:
+The index tool then works through all the labels, noting each problem as a
+warning when it meets it, and at the end reports how many there were and lists
+them all again together:
 
 .. code-block:: text
 
+   WARNING [cli] .../data/broken.xml: failed to parse label: Premature end of data ...
+   WARNING [cli] .../data/no_lid.xml: label must contain exactly one <logical_identifier>; found 0
+   ERROR [cli] 2 errors
    .../data/broken.xml: failed to parse label: Premature end of data ...
    .../data/no_lid.xml: label must contain exactly one <logical_identifier>; found 0
-   2 errors
 
 Either way, if any label failed, no index is written; the index tool never produces a
 half-built index that quietly omits products. Fix the labels it named and run

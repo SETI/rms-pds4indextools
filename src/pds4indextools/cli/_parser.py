@@ -22,27 +22,27 @@ _PROG = 'pds4_create_xml_index'
 
 _TOP_EPILOG = (
     'Examples:\n'
-    '  pds4_create_xml_index generate_index_file --bundle-root ./bundle '
-    "'**/*.lblx'\n"
-    '  pds4_create_xml_index generate_xpath_list --bundle-root ./bundle '
-    "'**/*.lblx'\n"
     '  pds4_create_xml_index copy_default_config --output-file ./config.yaml\n'
+    '  pds4_create_xml_index generate_xpath_list --bundle-root ./bundle '
+    "--config-file ./config.yaml '**/*.lblx'\n"
+    '  pds4_create_xml_index generate_index_file --bundle-root ./bundle '
+    "--config-file ./config.yaml '**/*.lblx'\n"
 )
 
 _INDEX_EPILOG = (
     'Examples:\n'
     '  pds4_create_xml_index generate_index_file --bundle-root ./bundle '
-    "'**/*.lblx'\n"
+    "--config-file config.yaml '**/*.lblx'\n"
     '  pds4_create_xml_index generate_index_file --bundle-root ./bundle '
-    "--config-file cols.yaml --output-file index.csv 'data/*.lblx'\n"
+    "--config-file base.yaml --config-file cols.yaml --output-file index.csv 'data/*.lblx'\n"
 )
 
 _XPATH_EPILOG = (
     'Examples:\n'
     '  pds4_create_xml_index generate_xpath_list --bundle-root ./bundle '
-    "'**/*.lblx'\n"
+    "--config-file config.yaml '**/*.lblx'\n"
     '  pds4_create_xml_index generate_xpath_list --bundle-root ./bundle '
-    "--output-file columns.yaml 'data/*.lblx'\n"
+    "--config-file config.yaml --output-file columns.yaml 'data/*.lblx'\n"
 )
 
 _COPY_EPILOG = (

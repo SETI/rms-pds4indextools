@@ -33,8 +33,10 @@ The package-level logger accessor is:
 .. automodule:: pds4indextools.config
     :member-order: bysource
     :members: IndexConfig, ColumnSpec, NillableEntry, OutputSection,
-        LabelContents, CitationInformation, ModificationDetail,
-        load_config, parse_sort_key
+        LabelContents, CitationInformation, FundingAcknowledgement,
+        ModificationDetail, InternalReference, ExternalReference,
+        SourceProductInternal, SourceProductExternal, load_config,
+        parse_sort_key
     :undoc-members:
     :show-inheritance:
 
@@ -65,6 +67,8 @@ The package-level logger accessor is:
     :show-inheritance:
 
 .. autodata:: pds4indextools.schema_types.AUTO_COLUMN_TYPES
+
+.. autodata:: pds4indextools.schema_types.AUTO_COLUMN_DESCRIPTIONS
 
 ``scraper`` Submodule
 ---------------------
