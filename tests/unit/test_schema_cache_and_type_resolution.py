@@ -248,6 +248,7 @@ def test_schemacache_atomic_write_no_partial_file_on_kill(
     assert list(isolated_xsd_cache.glob('*.tmp.*')) == []
 
 
+@responses.activate
 def test_schemacache_dir_is_a_file_raises_schemacacheerror(tmp_path: Path) -> None:
     """A cache directory that cannot be created raises SchemaCacheError, not OSError."""
     responses.add(responses.GET, PDS_URL, body=_seed_bytes('pds_v1_basic.xsd'))
@@ -844,3 +845,54 @@ def test_typeresolver_conflicting_prefix_binding_falls_back_safely(
 
     # ``x`` is now ambiguous: no fast path, safe fall back to a full scan.
     assert resolver.resolve('x:shared_leaf') in {'geom:ASCII_Integer', 'rings:ASCII_Real'}
+
+
+def test_typeresolver_pds_prefix_follows_a_non_pds_default_namespace(
+    isolated_xsd_cache: Path, tmp_path: Path
+) -> None:
+    """R-XP-010: canonical XPaths alias the label's default namespace to ``pds``,
+    even when that namespace isn't the PDS one. A ``pds:`` leaf must then resolve
+    against the default namespace's schema, not the PDS schema registered first,
+    and the prefix must not be treated as ambiguous."""
+    ns_other = 'http://example.com/other/v1'
+    pds_xsd = tmp_path / 'pds_shared.xsd'
+    pds_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"\n'
+        f'           xmlns:pds="{NS_PDS}" targetNamespace="{NS_PDS}"\n'
+        '           elementFormDefault="qualified">\n'
+        '  <xs:element name="shared_leaf" type="pds:ASCII_Real"/>\n'
+        '</xs:schema>\n',
+        encoding='utf-8',
+    )
+    other_xsd = tmp_path / 'other_shared.xsd'
+    other_xsd.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"\n'
+        f'           xmlns:oth="{ns_other}" targetNamespace="{ns_other}"\n'
+        '           elementFormDefault="qualified">\n'
+        '  <xs:element name="shared_leaf" type="oth:ASCII_Integer"/>\n'
+        '</xs:schema>\n',
+        encoding='utf-8',
+    )
+    schema_location = f'{NS_PDS} {pds_xsd.as_uri()} {ns_other} {other_xsd.as_uri()}'
+    root = etree.fromstring(
+        f'<Product_Observational xmlns="{ns_other}" xmlns:p="{NS_PDS}"'
+        f' xmlns:xsi="{NS_XSI}" xsi:schemaLocation="{schema_location}">'
+        '<Identification_Area/></Product_Observational>'.encode()
+    )
+    resolver = SchemaTypeResolver(SchemaCache(isolated_xsd_cache))
+    resolver.register_label(Path('label.xml'), root)
+
+    assert resolver.resolve('pds:shared_leaf') == 'oth:ASCII_Integer'
+
+
+def test_typeresolver_unbound_pds_prefix_falls_back_to_pds_namespace(
+    isolated_xsd_cache: Path,
+) -> None:
+    """With no label or schema binding it, ``pds`` still means the PDS
+    namespace; any other unbound prefix has no namespace."""
+    resolver = SchemaTypeResolver(SchemaCache(isolated_xsd_cache))
+
+    assert resolver._namespace_for_prefix('pds') == NS_PDS
+    assert resolver._namespace_for_prefix('nosuch') is None

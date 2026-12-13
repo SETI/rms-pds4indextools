@@ -469,7 +469,7 @@ class SchemaTypeResolver:
         # Canonical XPath prefix -> namespace URI, accumulated from label nsmaps
         # so :meth:`resolve` can prefer the schema of a leaf tag's own namespace.
         # The default namespace is aliased to ``pds`` (R-XP-010).
-        self._prefixes: dict[str, str] = {'pds': _PDS_NAMESPACE}
+        self._prefixes: dict[str, str] = {}
         # Prefixes bound to conflicting URIs across labels in this run: dropped
         # to the safe full scan rather than preferring one namespace's schema.
         self._ambiguous_prefixes: set[str] = set()
@@ -628,7 +628,8 @@ class SchemaTypeResolver:
         Returns:
             ``None`` if labels in this run bind ``prefix`` to different
             namespaces; otherwise the URI the labels bind it to, else the URI
-            a registered schema binds it to, else ``None``.
+            a registered schema binds it to, else the PDS namespace for an
+            otherwise unbound ``pds``, else ``None``.
         """
         if prefix in self._ambiguous_prefixes:
             return None
@@ -639,6 +640,8 @@ class SchemaTypeResolver:
             uri = tree.nsmap.get(prefix)
             if uri is not None:
                 return uri
+        if prefix == _PDS_PREFIX.rstrip(':'):
+            return _PDS_NAMESPACE
         return None
 
     def _tree_for_namespace(self, namespace_uri: str | None) -> etree._Element | None:
