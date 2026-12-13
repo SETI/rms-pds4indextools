@@ -1,0 +1,4 @@
+# Test fixtures and expected outputs are compared byte for byte, so check them
+# out exactly as committed. Without this, Git on Windows converts their LF line
+# endings to CRLF and every golden comparison fails.
+tests/data/** -text
