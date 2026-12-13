@@ -466,7 +466,13 @@ class SchemaTypeResolver:
         self._cache = cache
         self._trees: dict[str, etree._Element] = {}
         self._namespace_urls: dict[str, str] = {}
+        # Canonical XPath prefix -> namespace URI, accumulated from label nsmaps
+        # so :meth:`resolve` can prefer the schema of a leaf tag's own namespace.
+        # The default namespace is aliased to ``pds`` (R-XP-010).
         self._prefixes: dict[str, str] = {'pds': _PDS_NAMESPACE}
+        # Prefixes bound to conflicting URIs across labels in this run: dropped
+        # to the safe full scan rather than preferring one namespace's schema.
+        self._ambiguous_prefixes: set[str] = set()
 
     def register_label(self, label_path: Path, root: etree._Element) -> None:
         """Register every ``.xsd`` URL declared in a label's ``xsi:schemaLocation``.
@@ -488,7 +494,9 @@ class SchemaTypeResolver:
         downloaded (once) and parsed. The first label to declare a namespace
         fixes its URL for the whole run (R-SCH-040). The root's namespace
         prefixes are recorded so :meth:`resolve` can map a prefixed leaf tag
-        to its own namespace's schema; the first binding of a prefix wins.
+        to its own namespace's schema; the default namespace counts as
+        ``pds``. A prefix that labels bind to different namespaces is
+        ambiguous and selects no schema.
         """
         schema_location = root.get(f'{{{_XSI_NAMESPACE}}}schemaLocation')
         if schema_location is None or not schema_location.strip():
@@ -497,8 +505,15 @@ class SchemaTypeResolver:
             )
 
         for prefix, uri in root.nsmap.items():
-            if prefix is not None:
-                self._prefixes.setdefault(prefix, uri)
+            key = _PDS_PREFIX.rstrip(':') if prefix is None else prefix
+            existing = self._prefixes.get(key)
+            if existing is not None and existing != uri:
+                # Same canonical prefix bound to different URIs across labels:
+                # it may not select a schema, so resolve() falls back to the
+                # full registration-order scan (R-SCH-030) for this prefix.
+                self._ambiguous_prefixes.add(key)
+            else:
+                self._prefixes.setdefault(key, uri)
 
         tokens = schema_location.split()
         for namespace_uri, url in zip(tokens[::2], tokens[1::2], strict=False):
@@ -611,9 +626,12 @@ class SchemaTypeResolver:
             prefix: A namespace prefix from a canonical XPath (e.g. ``rings``).
 
         Returns:
-            The URI the labels bind ``prefix`` to, else the URI a registered
-            schema binds it to, else ``None``.
+            ``None`` if labels in this run bind ``prefix`` to different
+            namespaces; otherwise the URI the labels bind it to, else the URI
+            a registered schema binds it to, else ``None``.
         """
+        if prefix in self._ambiguous_prefixes:
+            return None
         uri = self._prefixes.get(prefix)
         if uri is not None:
             return uri
