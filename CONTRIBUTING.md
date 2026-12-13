@@ -74,7 +74,7 @@ We follow these standards for all code contributions:
 * **Type Hints**: Use type hints for all function parameters and return values
 * **Docstrings**: Document every class, method, and function with a PEP 257 Google-style docstring that uses a `Parameters:` block (not `Args:`), includes `Returns:` and `Raises:` blocks only where applicable, wraps at 90 characters, and cross-references API symbols with the Sphinx roles described in the documentation standards
 * **Testing**: Include unit tests for new functionality
-* **Compatibility**: Ensure compatibility with Python 3.10+
+* **Compatibility**: Ensure compatibility with Python 3.11+
 
 Example of a well-formatted function:
 

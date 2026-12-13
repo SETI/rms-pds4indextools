@@ -179,7 +179,7 @@ def normalize_modification_detail(
     Implements R-LBL-090 and R-LBL-091.
     """
     if raw is None:
-        current_date = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
+        current_date = datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%d')
         return [
             {
                 'modification_date': current_date,
